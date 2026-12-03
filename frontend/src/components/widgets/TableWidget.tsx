@@ -470,6 +470,17 @@ export function TableWidget({ widget, data }: Props) {
     setColumnMaxWidths({});
   }, [allColumns, effData?.rows]);
 
+  // Marks a table whose rows overflow, so only it stops overscroll (dac.css).
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const area = scrollAreaRef.current;
+    if (!area || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => area.toggleAttribute("data-overflowing", area.scrollHeight > area.clientHeight));
+    observer.observe(area);
+    observer.observe(area.firstElementChild ?? area);
+    return () => observer.disconnect();
+  }, [columns.length]);
+
   useLayoutEffect(() => {
     // Observe the always-mounted wrapper so width changes while every group is
     // collapsed still trigger a fresh measurement once columns return.
@@ -926,7 +937,7 @@ export function TableWidget({ widget, data }: Props) {
           ))}
         </div>
       )}
-      {columns.length > 0 && <div data-dac-table-scroll className="w-full min-w-0 max-w-full min-h-0 whitespace-nowrap overflow-auto" style={{ maxHeight: tableHeight, paddingRight: trailingGroups.length ? trailingGroupsWidth - 7 : undefined }}>
+      {columns.length > 0 && <div ref={scrollAreaRef} data-dac-table-scroll className="w-full min-w-0 max-w-full min-h-0 whitespace-nowrap overflow-auto" style={{ maxHeight: tableHeight, paddingRight: trailingGroups.length ? trailingGroupsWidth - 7 : undefined }}>
       <table
         className="inline-table min-w-max align-top text-[13px] border-separate [border-spacing:1px_1px]"
         style={tableWidthStyle}

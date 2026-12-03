@@ -413,6 +413,9 @@ Tables can mix semantic dimensions and metrics with explicit `columns` metadata 
 Table rows scroll inside the widget (up to 400px by default) and a footer shows
 the row count. Set `height` on the widget or its row to change the height.
 
+Scrolling stops at the first and last row without bouncing or moving the page.
+A table that shows every row passes the scroll to the page.
+
 ### Striped rows
 
 Set `striped: true` on a table to shade every other row in the order the table
