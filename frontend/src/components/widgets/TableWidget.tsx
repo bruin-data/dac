@@ -92,6 +92,16 @@ function alignClasses(align: TableColumn["align"], numeric: boolean) {
 // Shared stand-in for rows that build no cross-filter dimensions.
 const NO_DIMENSIONS: Record<string, unknown> = {};
 
+// Ref for the rows' scroll area, so each mount is observed: marks it while rows overflow,
+// the only time it stops overscroll (dac.css).
+function markOverflow(area: HTMLDivElement | null) {
+  if (!area || typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(() => area.toggleAttribute("data-overflowing", area.scrollHeight > area.clientHeight));
+  observer.observe(area);
+  observer.observe(area.firstElementChild ?? area);
+  return () => observer.disconnect();
+}
+
 export function TableWidget({ widget, data }: Props) {
   const interactions = useCrossFilters(widget, data);
   const [sort, setSort] = useState<SortState | null>(null);
@@ -926,7 +936,7 @@ export function TableWidget({ widget, data }: Props) {
           ))}
         </div>
       )}
-      {columns.length > 0 && <div data-dac-table-scroll className="w-full min-w-0 max-w-full min-h-0 whitespace-nowrap overflow-auto" style={{ maxHeight: tableHeight, paddingRight: trailingGroups.length ? trailingGroupsWidth - 7 : undefined }}>
+      {columns.length > 0 && <div ref={markOverflow} data-dac-table-scroll className="w-full min-w-0 max-w-full min-h-0 whitespace-nowrap overflow-auto" style={{ maxHeight: tableHeight, paddingRight: trailingGroups.length ? trailingGroupsWidth - 7 : undefined }}>
       <table
         className="inline-table min-w-max align-top text-[13px] border-separate [border-spacing:1px_1px]"
         style={tableWidthStyle}

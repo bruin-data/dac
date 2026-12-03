@@ -24,6 +24,12 @@
   max-height: 400px;
 }
 
+/* No bounce or page jump at a scrolling table's ends (it looked like pull-to-refresh).
+   Only while rows overflow: otherwise the table would block the page's scroll. */
+[data-dac-table-scroll][data-overflowing] {
+  overscroll-behavior-y: none;
+}
+
 @media (width >= 40rem) {
   .dac-row {
     height: var(--dac-row-height, auto);
