@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"maps"
 	"sync"
 	"time"
 
@@ -104,6 +105,8 @@ func checkCmd() *cli.Command {
 						}
 					}
 				}
+
+				maps.Copy(widgetNames, server.AnnotationJobLabels(d))
 
 				for _, name := range passiveWidgets {
 					fmt.Printf("  ✓ %-30s  static\n", name)

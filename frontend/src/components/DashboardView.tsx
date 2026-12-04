@@ -7,6 +7,7 @@ import { buildDefaultFilters, fromParam, toParam, keepAllowedValues } from "../l
 import { DataWidget, TabbedWidget } from "./DashboardWidget";
 import { resolveBreakdown } from "../lib/breakdown";
 import { CrossFilterContext } from "../hooks/useCrossFilter";
+import { AnnotationPresenceContext, AnnotationsVisibleContext } from "../hooks/useAnnotations";
 import { crossFilterDefaultValue, crossFilterQueryFilters, sameCrossFilterValue, type CrossFilterSource } from "../lib/crossFilter";
 import { YamlPanel } from "./YamlPanel";
 import { ExportMenuButton, type ExportMenuItem } from "./ExportMenuButton";
@@ -182,6 +183,30 @@ export function DashboardView() {
   }, [dashboard]);
 
   const [activeTab, setActiveTab] = useState<string | null>(null);
+  const [showAnnotations, setShowAnnotations] = useState(true);
+  const [annotatedCharts, setAnnotatedCharts] = useState<ReadonlySet<string>>(new Set());
+  const reportAnnotations = useCallback((widgetId: string, draws: boolean) => {
+    setAnnotatedCharts((prev) => {
+      if (prev.has(widgetId) === draws) return prev;
+      const next = new Set(prev);
+      if (draws) next.add(widgetId);
+      else next.delete(widgetId);
+      return next;
+    });
+  }, []);
+  const drawsAnnotations = annotatedCharts.size > 0;
+
+  useEffect(() => {
+    if (!drawsAnnotations) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (event.key.toLowerCase() !== "a" || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      if (target?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")) return;
+      setShowAnnotations((on) => !on);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawsAnnotations]);
 
   // Reset local overrides when the dashboard definition changes (e.g. file edited on disk).
   useEffect(() => {
@@ -315,8 +340,23 @@ export function DashboardView() {
     key: format, label: format.toUpperCase(), onSelect: () => handleExport(format, current?.sources),
   }));
 
+  const toggleClass = (on: boolean) => `inline-flex items-center gap-1.5 h-7 px-2 rounded-sm border text-[13px] transition-all duration-100 ${
+    on
+      ? "border-[var(--dac-accent)] text-[var(--dac-accent)] hover:bg-[color-mix(in_srgb,var(--dac-accent)_8%,transparent)]"
+      : "border-[var(--dac-border)] bg-[var(--dac-background)] text-[var(--dac-text-secondary)] hover:text-[var(--dac-text-primary)] hover:border-[var(--dac-text-muted)] hover:bg-[var(--dac-surface-hover)]"
+  }`;
   const headerActions = (
     <div data-dac-export-control className="flex items-center gap-1.5">
+      {drawsAnnotations && (
+        <button type="button" onClick={() => setShowAnnotations((on) => !on)} aria-label="Annotations" aria-pressed={showAnnotations}
+          aria-keyshortcuts="A" title={`${showAnnotations ? "Hide" : "Show"} annotations (A)`} className={toggleClass(false)}>
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+            <path d="M5 2.5V13.5" />
+            <path d="M11 2.5V13.5" strokeDasharray="2 2" />
+            {!showAnnotations && <path d="M2.5 13.5L13.5 2.5" />}
+          </svg>
+        </button>
+      )}
       {!isStaticMode && filtersChanged && (
         <button type="button" onClick={() => resetFilters()} aria-label="Reset all filters"
           className="inline-flex items-center h-7 px-2 rounded-sm border border-[var(--dac-border)] text-[13px] text-[var(--dac-text-secondary)] hover:text-[var(--dac-text-primary)] hover:bg-[var(--dac-surface-hover)]">
@@ -328,11 +368,7 @@ export function DashboardView() {
       {!isStaticMode && (
         <button
           onClick={() => setYamlOpen(!yamlOpen)}
-          className={`inline-flex items-center gap-1.5 h-7 px-2 rounded-sm border text-[13px] transition-all duration-100 ${
-            yamlOpen
-              ? "border-[var(--dac-accent)] text-[var(--dac-accent)] hover:bg-[color-mix(in_srgb,var(--dac-accent)_8%,transparent)]"
-              : "border-[var(--dac-border)] bg-[var(--dac-background)] text-[var(--dac-text-secondary)] hover:text-[var(--dac-text-primary)] hover:border-[var(--dac-text-muted)] hover:bg-[var(--dac-surface-hover)]"
-          }`}
+          className={toggleClass(yamlOpen)}
           title="View YAML"
         >
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -375,6 +411,8 @@ export function DashboardView() {
 
   return (
     <CrossFilterContext.Provider key={dashboard.name} value={crossFilterContext}>
+    <AnnotationsVisibleContext.Provider value={showAnnotations}>
+    <AnnotationPresenceContext.Provider value={reportAnnotations}>
     <div
       className={`dac-layout h-screen overflow-hidden ${isResizing ? "dac-layout-resizing" : ""}`}
       style={{ gridTemplateColumns: gridColumns }}
@@ -460,6 +498,8 @@ export function DashboardView() {
         onResizeEnd={onResizeEnd}
       />
     </div>
+    </AnnotationPresenceContext.Provider>
+    </AnnotationsVisibleContext.Provider>
     </CrossFilterContext.Provider>
   );
 }

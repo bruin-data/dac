@@ -51,6 +51,13 @@
       "items": {
         "$ref": "#/$defs/note"
       }
+    },
+    "annotations": {
+      "description": "Named sources of vertical marker lines (releases, rollouts) drawn on every date-axis line, area, vertical bar and combo chart unless a widget lists its own.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/annotation"
+      }
     }
   },
   "patternProperties": {
@@ -539,7 +546,8 @@
         "notes": {
           "$ref": "#/$defs/stringList",
           "description": "Ids of top-level notes shown on this widget, matched to rows/points by their dimensions."
-        }
+        },
+        "annotations": { "$ref": "#/$defs/widgetAnnotations" }
       },
       "patternProperties": {
         "^x-": true
@@ -610,6 +618,7 @@
           "$ref": "#/$defs/stringList",
           "description": "Ids of top-level or semantic-model notes shown on this tab, matched to rows/points by their dimensions."
         },
+        "annotations": { "$ref": "#/$defs/widgetAnnotations" },
         "type": { "enum": ["metric", "chart", "table", "pivot_table", "text", "divider", "image"] },
         "query": { "type": "string" },
         "sql": { "type": "string" },
@@ -1220,6 +1229,45 @@
         }
       },
       "additionalProperties": false
+    },
+    "annotation": {
+      "type": "object",
+      "properties": {
+        "sql": { "type": "string" },
+        "query": { "type": "string" },
+        "connection": { "type": "string" },
+        "data": {
+          "type": "object",
+          "required": ["columns", "rows"],
+          "properties": {
+            "columns": { "type": "array", "items": { "type": "string" } },
+            "rows": { "type": "array", "items": { "type": "array" } }
+          },
+          "additionalProperties": false
+        },
+        "date": { "type": "string", "description": "Result column holding the event date. Default: date." },
+        "label": { "type": "string", "description": "Result column holding the text shown on hover. Default: label." },
+        "category": { "type": "string", "description": "Result column holding the category that picks the line style. Default: category." },
+        "color": { "type": "string", "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" },
+        "dash": { "enum": ["solid", "dotted", "dashed", "long-dash"] },
+        "categories": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "color": { "type": "string", "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$" },
+              "dash": { "enum": ["solid", "dotted", "dashed", "long-dash"] }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "patternProperties": { "^x-": true },
+      "additionalProperties": false
+    },
+    "widgetAnnotations": {
+      "description": "Names of dashboard annotations drawn on this chart. Omit for all of them; [] for none.",
+      "$ref": "#/$defs/stringList"
     },
     "seriesStyles": {
       "description": "Per-series line style overrides keyed by y-column: {column: {color, curve, dash}}. Only stores genuine differences from the chart-wide defaults.",

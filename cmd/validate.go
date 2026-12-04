@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -149,6 +150,9 @@ func validateDashboardWithDatabase(ctx context.Context, backend query.Backend, d
 	labels := widgetLabelsByID(d)
 	results := make([]databaseValidationResult, 0, len(jobs))
 	for _, job := range jobs {
+		if job.InlineData != nil {
+			continue
+		}
 		result := databaseValidationResult{
 			label:      labelForWidgetJob(job, labels),
 			connection: job.Connection,
@@ -186,6 +190,7 @@ func widgetLabelsByID(d *dashboard.Dashboard) map[string]string {
 			}
 		}
 	}
+	maps.Copy(labels, server.AnnotationJobLabels(d))
 	return labels
 }
 

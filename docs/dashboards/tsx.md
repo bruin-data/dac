@@ -154,6 +154,20 @@ Semantic named query:
 
 `<Query />` is a declaration node in the dashboard DSL. It defines a reusable query; it does not render anything in the UI.
 
+### Annotation
+
+Declares an [annotation](/dashboards/annotations) source. It takes the same props as a YAML source, except inline `data`:
+
+```tsx
+<Annotation
+  name="launches"
+  sql="SELECT released_on AS date, title AS label, kind AS category FROM analytics.releases"
+  categories={{ release: { color: "#111827", dash: "solid" }, rollout: { color: "#7C3AED", dash: "dashed" } }}
+/>
+```
+
+Charts draw every source unless they set `annotations={["launches"]}`, or `annotations={[]}` for none.
+
 ### Semantic Widgets
 
 Semantic models are defined separately in `semantic/*.yml`. TSX dashboards reference them by name:

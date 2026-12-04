@@ -35,6 +35,7 @@ export default defineConfig({
           { text: "Widgets", link: "/dashboards/widgets" },
           { text: "Filters", link: "/dashboards/filters" },
           { text: "Queries & Templating", link: "/dashboards/queries" },
+          { text: "Annotations", link: "/dashboards/annotations" },
           { text: "Semantic Layer", link: "/dashboards/semantic-layer" },
           { text: "Layout", link: "/dashboards/layout" },
           { text: "Themes", link: "/dashboards/themes" },

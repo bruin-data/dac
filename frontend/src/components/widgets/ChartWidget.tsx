@@ -16,8 +16,11 @@ import { useTokens } from "../../themes/TemplateProvider";
 import { cellColor, resolveScale } from "./conditionalFormat";
 import { RowHeightContext } from "../../themes/RowContext";
 import { VegaLiteChart } from "./VegaLiteChart";
-import { useCrossFilters } from "../../hooks/useCrossFilter";
+import { CrossFilterWidgetContext, useCrossFilters } from "../../hooks/useCrossFilter";
 import { crossFilterDateRange, previewCrossFilterRows } from "../../lib/crossFilter";
+import { dateAxis, placeAnnotations, type PlacedAnnotations } from "../../lib/annotations";
+import { ISO_DATE_RE, YEAR_MONTH_RE } from "../../lib/dates";
+import { AnnotationPresenceContext, AnnotationsVisibleContext, ChartAnnotationsContext } from "../../hooks/useAnnotations";
 
 const DEFAULT_CHART_HEIGHT = 240;
 // Approx pixels consumed by the widget frame's title/padding above the chart.
@@ -143,8 +146,6 @@ function toChartData(data: WidgetData): Record<string, unknown>[] {
   });
 }
 
-const YEAR_MONTH_RE = /^\d{4}-\d{2}$/;
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[ T].+)?$/;
 const MIDNIGHT_RE = /[ T]00:00(?::00(?:\.0+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
 const MONTHLY_DATE_RE = /^\d{4}-(0[1-9]|1[0-2])(?:-01(?:[T ]00:00(?::00(?:\.0+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?)?$/;
 
@@ -251,7 +252,7 @@ interface TooltipPayloadEntry {
   value?: unknown;
 }
 
-function CustomTooltip({ active, payload, label, labelFormatter = formatAxisTick, valueFormatter = formatTooltipValue, valueFormatterFor, nameFormatter }: {
+function CustomTooltip({ active, payload, label, labelFormatter = formatAxisTick, valueFormatter = formatTooltipValue, valueFormatterFor, nameFormatter, annotations }: {
   active?: boolean;
   payload?: TooltipPayloadEntry[];
   label?: unknown;
@@ -262,12 +263,25 @@ function CustomTooltip({ active, payload, label, labelFormatter = formatAxisTick
   valueFormatterFor?: (dataKey: unknown) => (val: unknown) => string;
   // Maps a payload entry's name for display (e.g. pie slice renames).
   nameFormatter?: (name: unknown) => string;
+  annotations?: Map<string, PlacedAnnotations>;
 }) {
-  if (!active || !payload?.length) return null;
+  const events = annotations?.get(String(label))?.items;
+  if (!active || (!payload?.length && !events)) return null;
   return (
     <div data-dac-control className="dac-tooltip">
       <div className="dac-tooltip-label">{labelFormatter(label)}</div>
-      {payload.map((p, i) => (
+      {events && (
+        <div className="dac-tooltip-annotations">
+          {events.map((event, i) => (
+            <div key={i} className="dac-tooltip-row">
+              <span className="dac-tooltip-annotation" style={{ borderLeftColor: event.color, borderLeftStyle: event.dash && event.dash !== "solid" ? "dashed" : "solid" }} />
+              <span className="dac-tooltip-name">{event.label}{event.snapped ? ` · ${formatAxisTick(event.date, false, false)}` : ""}</span>
+              {event.category && <span className="dac-tooltip-category">{event.category}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+      {payload?.map((p, i) => (
         <div key={i} className="dac-tooltip-row">
           <span className="dac-tooltip-dot" style={{ background: p.color ?? p.fill }} />
           <span className="dac-tooltip-name">{nameFormatter ? nameFormatter(p.name) : (p.name ?? p.dataKey)}</span>
@@ -1360,8 +1374,23 @@ export function ChartWidget({ widget, data }: Props) {
   );
 }
 
+const NO_ANNOTATIONS = new Map<string, PlacedAnnotations>();
+
+// Hidden lines still count, so the dashboard keeps its toggle to show them again.
+function useReportAnnotations(draws: boolean) {
+  const report = useContext(AnnotationPresenceContext);
+  const widgetId = useContext(CrossFilterWidgetContext);
+  useEffect(() => {
+    if (!report || !widgetId || !draws) return;
+    report(widgetId, true);
+    return () => report(widgetId, false);
+  }, [report, widgetId, draws]);
+}
+
 function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: RefObject<{ x: number; y: number } | null>; titleOffset?: number }) {
   const interactions = useCrossFilters(widget, data);
+  const { items: annotations, failed: failedAnnotations } = useContext(ChartAnnotationsContext);
+  const annotationsVisible = useContext(AnnotationsVisibleContext);
   const pointDates = ["calendar", "candlestick", "sparkline", "xmr"].includes(widget.chart ?? "");
   const interaction = interactions.some((binding) => binding.filter.type !== "date-range" || pointDates);
   const dateBinding = interactions.find((binding) => binding.filter.type === "date-range");
@@ -1379,6 +1408,14 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
   // Narrow clicked categories immediately, without a faded copy of the old chart.
   // If the old aggregates cannot represent this selection, wait for fresh data.
   const chartData = previewCrossFilterRows(sourceData, interactions);
+  const xKey = axisField(widget.x);
+  const axis = xKey ? dateAxis(chartData.map((row) => row[xKey])) : undefined;
+  const placedAnnotations = axis ? placeAnnotations(axis, annotations) : NO_ANNOTATIONS;
+  useReportAnnotations(placedAnnotations.size > 0);
+  const shownAnnotations = annotationsVisible ? placedAnnotations : NO_ANNOTATIONS;
+  const annotationWarning = annotationsVisible && axis && failedAnnotations.length && widget.horizontal !== true
+    ? `Annotations failed to load: ${failedAnnotations.map((f) => `${f.name} (${f.error})`).join("; ")}`
+    : undefined;
   if (!chartData.length) {
     return <div className="flex items-center justify-center text-[var(--dac-text-muted)] text-xs"
       style={{ height: chartHeight }} role={pending ? "status" : undefined}>{pending ? "Loading…" : "No data"}</div>;
@@ -1434,7 +1471,6 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
   // Recharts fills a Line's dots white; with no stroke they'd vanish on a light background, so they take the series color.
   const dotFor = (n: number, fill?: string) => (showMarkers && n <= 30 ? { r: 2, strokeWidth: 0, ...(fill && { fill }), "data-dac-mark": "" } : false);
 
-  const xKey = axisField(widget.x);
   const yKeys = axisFields(widget.y);
   // A heatmap's y is a category dimension, never the cell value.
   const valueKey = valueField(widget.value) || (widget.chart === "heatmap" ? undefined : yKeys[0]) || widget.metrics?.[0] || widget.metric || "value";
@@ -1624,9 +1660,14 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
 
   const cartesianMargin = { top: 4, right: hasDual ? 12 : 8, bottom: 4, left: 4 };
   const gridProps = { vertical: false, stroke: gridColor, strokeOpacity: 0.5, strokeDasharray: "3 3" };
-  const cartesianTooltip = <CustomTooltip labelFormatter={xTooltip} valueFormatter={yTooltipValue} valueFormatterFor={valueFormatterFor} />;
+  const annotationLines = (yAxisId?: "left" | "right") => [...shownAnnotations.values()].flatMap(({ x, items }) =>
+    items.map((event, i) => (
+      <ReferenceLine key={`annotation-${String(x)}-${i}`} x={x as string} yAxisId={yAxisId}
+        stroke={event.color ?? axisColor} strokeDasharray={dashArrayFor(event.dash)} strokeWidth={1} />
+    )));
+  const cartesianTooltip = <CustomTooltip labelFormatter={xTooltip} valueFormatter={yTooltipValue} valueFormatterFor={valueFormatterFor} annotations={shownAnnotations} />;
 
-  switch (widget.chart) {
+  const chart = (() => { switch (widget.chart) {
     case "line": {
       const colorKey = widget.color?.field;
       const pivoted = colorKey && xKey && yKeys[0] ? pivotByColor(chartData, xKey, yKeys[0], colorKey) : null;
@@ -1676,6 +1717,7 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
               />
             ))}
             {renderRefs(widget, leftAxisId)}
+            {annotationLines(leftAxisId)}
             {rangeHighlight}
           </LineOrComposed>
         </ResponsiveContainer>
@@ -1728,7 +1770,7 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
                 {rightYAxis}
               </>
             )}
-            <Tooltip content={<CustomTooltip labelFormatter={xTooltip} valueFormatter={valueTooltip} valueFormatterFor={widget.normalized ? undefined : valueFormatterFor} />} cursor={{ fill: gridColor, fillOpacity: 0.2 }} />
+            <Tooltip content={<CustomTooltip labelFormatter={xTooltip} valueFormatter={valueTooltip} valueFormatterFor={widget.normalized ? undefined : valueFormatterFor} annotations={horizontal ? undefined : shownAnnotations} />} cursor={{ fill: gridColor, fillOpacity: 0.2 }} />
             {series.length > 1 && <Legend content={(props) => <div data-dac-control><DefaultLegendContent {...props} /></div>} wrapperStyle={AXIS_STYLE} iconSize={7} />}
             {series.map((field, i) => (
               <Bar data-dac-mark=""
@@ -1751,6 +1793,7 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
               </Bar>
             ))}
             {renderRefs(widget, horizontal ? undefined : leftAxisId)}
+            {!horizontal && annotationLines(leftAxisId)}
           </BarChart>
         </ResponsiveContainer>
       );
@@ -1805,6 +1848,7 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
               />
             ))}
             {renderRefs(widget, leftAxisId)}
+            {annotationLines(leftAxisId)}
             {rangeHighlight}
           </AreaChart>
         </ResponsiveContainer>
@@ -1943,6 +1987,7 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
                 </Bar>
               ),
             )}
+            {annotationLines(leftAxisId)}
           </ComposedChart>
         </ResponsiveContainer>
       );
@@ -2323,5 +2368,13 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
 
     default:
       return <div className="text-[var(--dac-text-muted)] text-xs">Unknown chart: {widget.chart}</div>;
-  }
+  } })();
+  if (!annotationWarning) return chart;
+  return (
+    <div className="relative">
+      {chart}
+      <span data-dac-control role="img" aria-label={annotationWarning} title={annotationWarning}
+        className="absolute top-0 right-1 text-[11px] leading-none text-[var(--dac-error)]">⚠</span>
+    </div>
+  );
 }
