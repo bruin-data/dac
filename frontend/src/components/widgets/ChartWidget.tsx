@@ -19,6 +19,7 @@ import { VegaLiteChart } from "./VegaLiteChart";
 import { useCrossFilters } from "../../hooks/useCrossFilter";
 import { crossFilterDateRange, previewCrossFilterRows } from "../../lib/crossFilter";
 import { placeAnnotations, type PlacedAnnotations } from "../../lib/annotations";
+import { ISO_DATE_RE, YEAR_MONTH_RE } from "../../lib/dates";
 import { ChartAnnotationsContext } from "../../hooks/useAnnotations";
 
 const DEFAULT_CHART_HEIGHT = 240;
@@ -145,8 +146,6 @@ function toChartData(data: WidgetData): Record<string, unknown>[] {
   });
 }
 
-const YEAR_MONTH_RE = /^\d{4}-\d{2}$/;
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[ T].+)?$/;
 const MIDNIGHT_RE = /[ T]00:00(?::00(?:\.0+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
 const MONTHLY_DATE_RE = /^\d{4}-(0[1-9]|1[0-2])(?:-01(?:[T ]00:00(?::00(?:\.0+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?)?$/;
 
@@ -266,23 +265,23 @@ function CustomTooltip({ active, payload, label, labelFormatter = formatAxisTick
   nameFormatter?: (name: unknown) => string;
   annotations?: Map<string, PlacedAnnotations>;
 }) {
-  if (!active || !payload?.length) return null;
-  const notes = annotations?.get(String(label))?.items;
+  const events = annotations?.get(String(label))?.items;
+  if (!active || (!payload?.length && !events)) return null;
   return (
     <div data-dac-control className="dac-tooltip">
       <div className="dac-tooltip-label">{labelFormatter(label)}</div>
-      {notes && (
+      {events && (
         <div className="dac-tooltip-annotations">
-          {notes.map((note, i) => (
+          {events.map((event, i) => (
             <div key={i} className="dac-tooltip-row">
-              <span className="dac-tooltip-annotation" style={{ borderLeftColor: note.color, borderLeftStyle: note.dash && note.dash !== "solid" ? "dashed" : "solid" }} />
-              <span className="dac-tooltip-name">{note.label}{note.snapped ? ` · ${labelFormatter(note.date)}` : ""}</span>
-              {note.category && <span className="dac-tooltip-category">{note.category}</span>}
+              <span className="dac-tooltip-annotation" style={{ borderLeftColor: event.color, borderLeftStyle: event.dash && event.dash !== "solid" ? "dashed" : "solid" }} />
+              <span className="dac-tooltip-name">{event.label}{event.snapped ? ` · ${formatAxisTick(event.date, false, false)}` : ""}</span>
+              {event.category && <span className="dac-tooltip-category">{event.category}</span>}
             </div>
           ))}
         </div>
       )}
-      {payload.map((p, i) => (
+      {payload?.map((p, i) => (
         <div key={i} className="dac-tooltip-row">
           <span className="dac-tooltip-dot" style={{ background: p.color ?? p.fill }} />
           <span className="dac-tooltip-name">{nameFormatter ? nameFormatter(p.name) : (p.name ?? p.dataKey)}</span>
@@ -1642,9 +1641,9 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
   const gridProps = { vertical: false, stroke: gridColor, strokeOpacity: 0.5, strokeDasharray: "3 3" };
   const placedAnnotations = xKey ? placeAnnotations(chartData.map((row) => row[xKey]), annotations) : new Map<string, PlacedAnnotations>();
   const annotationLines = (yAxisId?: "left" | "right") => [...placedAnnotations.values()].flatMap(({ x, items }) =>
-    items.map((note, i) => (
-      <ReferenceLine key={`note-${String(x)}-${i}`} x={x as string} yAxisId={yAxisId}
-        stroke={note.color ?? axisColor} strokeDasharray={dashArrayFor(note.dash)} strokeWidth={1} />
+    items.map((event, i) => (
+      <ReferenceLine key={`annotation-${String(x)}-${i}`} x={x as string} yAxisId={yAxisId}
+        stroke={event.color ?? axisColor} strokeDasharray={dashArrayFor(event.dash)} strokeWidth={1} />
     )));
   const cartesianTooltip = <CustomTooltip labelFormatter={xTooltip} valueFormatter={yTooltipValue} valueFormatterFor={valueFormatterFor} annotations={placedAnnotations} />;
 

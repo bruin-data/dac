@@ -462,8 +462,10 @@ func vnodeToDashboard(root *vnode) (*Dashboard, error) {
 				Date:       asString(child.Props["date"]),
 				Label:      asString(child.Props["label"]),
 				Category:   asString(child.Props["category"]),
-				Color:      asString(child.Props["color"]),
-				Dash:       asString(child.Props["dash"]),
+				AnnotationStyle: AnnotationStyle{
+					Color: asString(child.Props["color"]),
+					Dash:  asString(child.Props["dash"]),
+				},
 				Categories: asAnnotationStyles(child.Props["categories"]),
 			}
 

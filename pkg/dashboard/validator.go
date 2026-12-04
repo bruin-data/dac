@@ -810,7 +810,7 @@ func validateAnnotations(d *Dashboard) []string {
 		if a.Data != nil {
 			errs = append(errs, validateInlineAnnotationData(prefix, &a)...)
 		}
-		errs = append(errs, validateAnnotationStyle(prefix, AnnotationStyle{Color: a.Color, Dash: a.Dash})...)
+		errs = append(errs, validateAnnotationStyle(prefix, a.AnnotationStyle)...)
 		for _, category := range slices.Sorted(maps.Keys(a.Categories)) {
 			errs = append(errs, validateAnnotationStyle(fmt.Sprintf("%s category %q", prefix, category), a.Categories[category])...)
 		}
@@ -837,10 +837,10 @@ func validateInlineAnnotationData(prefix string, a *Annotation) []string {
 func validateAnnotationStyle(prefix string, s AnnotationStyle) []string {
 	var errs []string
 	if s.Color != "" && !isHexColor(s.Color) {
-		errs = append(errs, fmt.Sprintf("%s: color must be a hex colour like #7C3AED, got %q", prefix, s.Color))
+		errs = append(errs, fmt.Sprintf("%s: color must be a hex colour like #7C3AED", prefix))
 	}
 	if s.Dash != "" && !validDashes[s.Dash] {
-		errs = append(errs, fmt.Sprintf("%s: dash must be one of solid, dotted, dashed, long-dash, got %q", prefix, s.Dash))
+		errs = append(errs, fmt.Sprintf("%s: dash must be solid, dotted, dashed, or long-dash", prefix))
 	}
 	return errs
 }

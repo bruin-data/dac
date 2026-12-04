@@ -34,8 +34,7 @@ type WidgetJob struct {
 	// the dashboard-facing name so widgets resolve the column.
 	ColumnRenames map[string]string
 	Series        []SeriesJob
-	// Annotation reshapes the result into the annotation columns.
-	Annotation *dashboard.Annotation
+	Annotation    *dashboard.Annotation
 }
 
 // SeriesJob is model sparkline columns sharing one x; empty SQL means merged.
@@ -159,13 +158,10 @@ type batchQueryRequest struct {
 // WidgetQueryResult holds the result of executing a widget's SQL query.
 type WidgetQueryResult struct {
 	GrandTotal *WidgetQueryResult `json:"grandTotal,omitempty"`
-	Columns    []struct {
-		Name string `json:"name"`
-		Type string `json:"type,omitempty"`
-	} `json:"columns"`
-	Rows  [][]any `json:"rows"`
-	Query string  `json:"query,omitempty"`
-	Error string  `json:"error,omitempty"`
+	Columns    []query.ColumnInfo `json:"columns"`
+	Rows       [][]any            `json:"rows"`
+	Query      string             `json:"query,omitempty"`
+	Error      string             `json:"error,omitempty"`
 }
 
 func (s *Server) handleBatchQuery(w http.ResponseWriter, r *http.Request) {
@@ -336,9 +332,17 @@ func ResolveWidgetJobs(d *dashboard.Dashboard, filters map[string]any, backends 
 	return jobs, nil
 }
 
-// AnnotationJobID is the data id of a dashboard annotation source.
 func AnnotationJobID(name string) string {
 	return "annotations:" + name
+}
+
+// AnnotationJobLabels names annotation jobs in CLI output.
+func AnnotationJobLabels(d *dashboard.Dashboard) map[string]string {
+	labels := make(map[string]string, len(d.Annotations))
+	for name := range d.Annotations {
+		labels[AnnotationJobID(name)] = "Annotation " + name
+	}
+	return labels
 }
 
 func resolveAnnotationJob(d *dashboard.Dashboard, filters map[string]any, name string, connectionType func(string) (string, error)) (WidgetJob, error) {
@@ -366,31 +370,19 @@ func resolveAnnotationJob(d *dashboard.Dashboard, filters map[string]any, name s
 	return job, nil
 }
 
-// annotationResult reshapes a source's rows into date, label, category, color
-// and dash, resolving each row's style so clients only draw.
+// Styles are resolved here so clients only draw.
 func annotationResult(a *dashboard.Annotation, wr *WidgetQueryResult) *WidgetQueryResult {
 	if wr.Error != "" {
 		return wr
 	}
 	dateCol, labelCol, categoryCol := a.Columns()
-	index := func(name string) int {
-		for i, c := range wr.Columns {
-			if strings.EqualFold(c.Name, name) {
-				return i
-			}
-		}
-		return -1
-	}
-	date, label, category := index(dateCol), index(labelCol), index(categoryCol)
+	date, label, category := columnIndex(wr, dateCol), columnIndex(wr, labelCol), columnIndex(wr, categoryCol)
 	if date < 0 || label < 0 {
 		return &WidgetQueryResult{Query: wr.Query, Error: fmt.Sprintf("annotation query must return %q and %q columns", dateCol, labelCol)}
 	}
 	out := &WidgetQueryResult{Query: wr.Query, Rows: [][]any{}}
 	for _, name := range []string{dashboard.AnnotationDate, dashboard.AnnotationLabel, dashboard.AnnotationCategory, dashboard.AnnotationColor, dashboard.AnnotationDash} {
-		out.Columns = append(out.Columns, struct {
-			Name string `json:"name"`
-			Type string `json:"type,omitempty"`
-		}{Name: name})
+		out.Columns = append(out.Columns, query.ColumnInfo{Name: name})
 	}
 	cell := func(row []any, idx int) any {
 		if idx < 0 || idx >= len(row) {
@@ -408,12 +400,12 @@ func annotationResult(a *dashboard.Annotation, wr *WidgetQueryResult) *WidgetQue
 			cat, key = v, fmt.Sprint(v)
 		}
 		style := a.Style(key)
-		out.Rows = append(out.Rows, []any{cell(row, date), cell(row, label), cat, nullable(style.Color), nullable(style.Dash)})
+		out.Rows = append(out.Rows, []any{cell(row, date), cell(row, label), cat, nullIfEmpty(style.Color), nullIfEmpty(style.Dash)})
 	}
 	return out
 }
 
-func nullable(s string) any {
+func nullIfEmpty(s string) any {
 	if s == "" {
 		return nil
 	}
@@ -492,10 +484,7 @@ func ExecuteWidgetQuery(ctx context.Context, backend query.Backend, j WidgetJob)
 	if j.InlineData != nil {
 		wr := &WidgetQueryResult{Rows: j.InlineData.Rows}
 		for _, name := range j.InlineData.Columns {
-			wr.Columns = append(wr.Columns, struct {
-				Name string `json:"name"`
-				Type string `json:"type,omitempty"`
-			}{Name: name})
+			wr.Columns = append(wr.Columns, query.ColumnInfo{Name: name})
 		}
 		if wr.Rows == nil {
 			wr.Rows = [][]any{}
@@ -518,10 +507,7 @@ func ExecuteWidgetQuery(ctx context.Context, backend query.Backend, j WidgetJob)
 		if renamed, ok := j.ColumnRenames[strings.ToLower(name)]; ok {
 			name = renamed
 		}
-		wr.Columns = append(wr.Columns, struct {
-			Name string `json:"name"`
-			Type string `json:"type,omitempty"`
-		}{Name: name, Type: col.Type})
+		wr.Columns = append(wr.Columns, query.ColumnInfo{Name: name, Type: col.Type})
 	}
 	for i, row := range qr.Rows {
 		wr.Rows[i] = slices.Clone(row) // cells are filled below; the backend may cache qr
@@ -786,16 +772,15 @@ func seriesKey(row []any, keys, window int) string {
 }
 
 func seriesColumn(wr *WidgetQueryResult, name string) int {
-	for i, col := range wr.Columns {
-		if strings.EqualFold(col.Name, name) {
-			return i
-		}
+	if i := columnIndex(wr, name); i >= 0 {
+		return i
 	}
-	wr.Columns = append(wr.Columns, struct {
-		Name string `json:"name"`
-		Type string `json:"type,omitempty"`
-	}{Name: name})
+	wr.Columns = append(wr.Columns, query.ColumnInfo{Name: name})
 	return len(wr.Columns) - 1
+}
+
+func columnIndex(wr *WidgetQueryResult, name string) int {
+	return slices.IndexFunc(wr.Columns, func(c query.ColumnInfo) bool { return strings.EqualFold(c.Name, name) })
 }
 
 func setCell(row []any, idx int, value any) []any {

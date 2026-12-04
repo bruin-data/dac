@@ -168,7 +168,6 @@ func postProcessDashboard(d *Dashboard) {
 	}
 }
 
-// defaultAnnotations gives a chart that doesn't choose its annotations every dashboard source.
 func defaultAnnotations(d *Dashboard, w *Widget) {
 	if w.Annotations != nil || len(d.Annotations) == 0 || !w.AcceptsAnnotations() {
 		return

@@ -118,8 +118,8 @@ func TestExecuteWidgetQuery_InlineAnnotationData(t *testing.T) {
 	d := &dashboard.Dashboard{
 		Name: "Game",
 		Annotations: map[string]dashboard.Annotation{"releases": {
-			Data:  &dashboard.WidgetData{Columns: []string{"date", "label"}, Rows: [][]any{{"2026-11-13", "0.25.0"}}},
-			Color: "#111827",
+			Data:            &dashboard.WidgetData{Columns: []string{"date", "label"}, Rows: [][]any{{"2026-11-13", "0.25.0"}}},
+			AnnotationStyle: dashboard.AnnotationStyle{Color: "#111827"},
 		}},
 		Rows: []dashboard.Row{{Widgets: []dashboard.Widget{{Name: "DAU", Type: "chart", Chart: "line", SQL: "SELECT 1", Annotations: []string{"releases"}}}}},
 	}

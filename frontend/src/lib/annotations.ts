@@ -1,4 +1,5 @@
 import type { DashStyle, WidgetData } from "../types/dashboard";
+import { parseChartDate } from "./dates";
 
 export interface ChartAnnotation {
   date: unknown;
@@ -8,7 +9,7 @@ export interface ChartAnnotation {
   dash?: DashStyle;
 }
 
-/** Annotations that land on one x value; `snapped` marks those dated inside the bucket rather than on it. */
+// `snapped` marks annotations dated inside the bucket rather than on it.
 export interface PlacedAnnotations {
   x: unknown;
   items: (ChartAnnotation & { snapped: boolean })[];
@@ -28,33 +29,16 @@ export function readAnnotations(data: WidgetData | undefined): ChartAnnotation[]
   }));
 }
 
-const DATE_RE = /^\d{4}-\d{2}(?:-\d{2})?(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
 const DAY_MS = 86_400_000;
 
-// Years and other bare numbers are left out: they can't be told apart from measures.
-export function toTime(value: unknown): number | undefined {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? undefined : value.getTime();
-  if (typeof value !== "string") return undefined;
-  const s = value.trim();
-  if (!DATE_RE.test(s)) return undefined;
-  let iso = s.length === 7 ? `${s}-01` : s.replace(" ", "T");
-  // Timestamps without an offset read as UTC, like date-only strings do.
-  if (iso.length > 10 && !/(?:Z|[+-]\d{2}:?\d{2})$/.test(iso)) iso += "Z";
-  const t = Date.parse(iso);
-  return Number.isNaN(t) ? undefined : t;
-}
-
-/**
- * Places each annotation on the x value whose bucket holds its date: the
- * latest x at or before it. Returns nothing when the x axis isn't all dates.
- */
+// Each annotation lands on the latest x at or before its date; none when the x axis isn't all dates.
 export function placeAnnotations(xValues: unknown[], annotations: ChartAnnotation[]): Map<string, PlacedAnnotations> {
   const placed = new Map<string, PlacedAnnotations>();
   if (!annotations.length) return placed;
   const points: { x: unknown; t: number }[] = [];
   for (const x of xValues) {
     if (x == null) continue;
-    const t = toTime(x);
+    const t = parseChartDate(x);
     if (t === undefined) return placed;
     points.push({ x, t });
   }
@@ -64,7 +48,7 @@ export function placeAnnotations(xValues: unknown[], annotations: ChartAnnotatio
   const step = points.length > 1 ? last.t - points[points.length - 2].t : DAY_MS;
 
   for (const a of annotations) {
-    const t = toTime(a.date);
+    const t = parseChartDate(a.date);
     if (t === undefined || t < points[0].t || t >= last.t + step) continue;
     let lo = 0, hi = points.length - 1;
     while (lo < hi) {

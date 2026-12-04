@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -189,9 +190,7 @@ func widgetLabelsByID(d *dashboard.Dashboard) map[string]string {
 			}
 		}
 	}
-	for name := range d.Annotations {
-		labels[server.AnnotationJobID(name)] = "Annotation " + name
-	}
+	maps.Copy(labels, server.AnnotationJobLabels(d))
 	return labels
 }
 

@@ -117,14 +117,14 @@ func TestValidateAnnotationStyles(t *testing.T) {
 	d := &Dashboard{
 		Name: "Game",
 		Annotations: map[string]Annotation{"releases": {
-			SQL:        "SELECT 1",
-			Dash:       "wavy",
-			Categories: map[string]AnnotationStyle{"release": {Color: "black"}},
+			SQL:             "SELECT 1",
+			AnnotationStyle: AnnotationStyle{Dash: "wavy"},
+			Categories:      map[string]AnnotationStyle{"release": {Color: "black"}},
 		}},
 		Rows: []Row{{Widgets: []Widget{{Name: "Note", Type: WidgetTypeText, Content: "hi"}}}},
 	}
 	err := Validate(d)
-	assertValidationContains(t, err, `annotation "releases": dash must be one of`)
+	assertValidationContains(t, err, `annotation "releases": dash must be solid, dotted, dashed, or long-dash`)
 	assertValidationContains(t, err, `annotation "releases" category "release": color must be a hex colour`)
 }
 
