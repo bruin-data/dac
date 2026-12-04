@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -36,6 +37,8 @@ type Dashboard struct {
 	Queries     map[string]Query  `yaml:"queries,omitempty" json:"queries,omitempty"`
 	Rows        []Row             `yaml:"rows" json:"rows"`
 	Notes       []Note            `yaml:"notes,omitempty" json:"notes,omitempty"`
+	// Annotations are named marker-line sources drawn on date-axis charts.
+	Annotations map[string]Annotation `yaml:"annotations,omitempty" json:"annotations,omitempty"`
 
 	// FilePath is the source file path, not serialized to JSON for API consumers.
 	FilePath string `yaml:"-" json:"-"`
@@ -172,6 +175,72 @@ type NoteDimension struct {
 	Multiselect bool   `yaml:"multiselect,omitempty" json:"multiselect,omitempty"`
 }
 
+// Annotation is a query-backed source of vertical marker lines on date-axis
+// charts: one line per result row, styled by the row's category.
+type Annotation struct {
+	SQL        string      `yaml:"sql,omitempty" json:"sql,omitempty"`
+	QueryRef   string      `yaml:"query,omitempty" json:"query,omitempty"`
+	Connection string      `yaml:"connection,omitempty" json:"connection,omitempty"`
+	Data       *WidgetData `yaml:"data,omitempty" json:"data,omitempty"`
+
+	// Result column names; default to date, label and category.
+	Date     string `yaml:"date,omitempty" json:"date,omitempty"`
+	Label    string `yaml:"label,omitempty" json:"label,omitempty"`
+	Category string `yaml:"category,omitempty" json:"category,omitempty"`
+
+	Color      string                     `yaml:"color,omitempty" json:"color,omitempty"`
+	Dash       string                     `yaml:"dash,omitempty" json:"dash,omitempty"`
+	Categories map[string]AnnotationStyle `yaml:"categories,omitempty" json:"categories,omitempty"`
+}
+
+type AnnotationStyle struct {
+	Color string `yaml:"color,omitempty" json:"color,omitempty"`
+	Dash  string `yaml:"dash,omitempty" json:"dash,omitempty"`
+}
+
+// Annotation result columns, in the order the normalized result carries them.
+const (
+	AnnotationDate     = "date"
+	AnnotationLabel    = "label"
+	AnnotationCategory = "category"
+	AnnotationColor    = "color"
+	AnnotationDash     = "dash"
+)
+
+func (a *Annotation) Columns() (date, label, category string) {
+	return cmp.Or(a.Date, AnnotationDate), cmp.Or(a.Label, AnnotationLabel), cmp.Or(a.Category, AnnotationCategory)
+}
+
+// Style returns the color and dash for a row of the given category.
+func (a *Annotation) Style(category string) AnnotationStyle {
+	s := a.Categories[category]
+	return AnnotationStyle{Color: cmp.Or(s.Color, a.Color), Dash: cmp.Or(s.Dash, a.Dash)}
+}
+
+// ResolvedQuery returns the annotation's SQL and connection; both are empty for inline data.
+func (a *Annotation) ResolvedQuery(d *Dashboard) (sql, connection string, err error) {
+	if a.Data != nil {
+		return "", "", nil
+	}
+	sql, connection = a.SQL, a.Connection
+	if a.QueryRef != "" {
+		q, ok := d.Queries[a.QueryRef]
+		if !ok {
+			return "", "", fmt.Errorf("query %q not found in queries map", a.QueryRef)
+		}
+		sql, connection = q.SQL, q.Connection
+	}
+	return sql, cmp.Or(connection, d.Connection), nil
+}
+
+// AnnotatedCharts are the chart types that draw annotation lines.
+var AnnotatedCharts = map[string]bool{"line": true, "bar": true, "area": true, "combo": true}
+
+// AcceptsAnnotations reports whether the widget is a chart that can draw annotation lines.
+func (w *Widget) AcceptsAnnotations() bool {
+	return w.Type == WidgetTypeChart && AnnotatedCharts[w.Chart] && (w.Horizontal == nil || !*w.Horizontal)
+}
+
 // Query represents a named query definition.
 type Query struct {
 	SQL        string                 `yaml:"sql,omitempty" json:"sql,omitempty"`
@@ -284,6 +353,10 @@ type Widget struct {
 
 	// Notes lists ids defined by the dashboard or this widget's semantic model.
 	Notes []string `yaml:"notes,omitempty" json:"notes,omitempty"`
+
+	// Annotations names the dashboard annotation sources drawn on this chart.
+	// Unset means all of them; an empty list means none.
+	Annotations []string `yaml:"annotations,omitempty" json:"annotations,omitempty"`
 
 	// Tabs holds the sub-views of a `type: tabs` container.
 	Tabs []Widget `yaml:"tabs,omitempty" json:"tabs,omitempty"`

@@ -7,6 +7,7 @@ import { buildDefaultFilters, fromParam, toParam, keepAllowedValues } from "../l
 import { DataWidget, TabbedWidget } from "./DashboardWidget";
 import { resolveBreakdown } from "../lib/breakdown";
 import { CrossFilterContext } from "../hooks/useCrossFilter";
+import { AnnotationsVisibleContext } from "../hooks/useAnnotations";
 import { crossFilterDefaultValue, crossFilterQueryFilters, sameCrossFilterValue, type CrossFilterSource } from "../lib/crossFilter";
 import { YamlPanel } from "./YamlPanel";
 import { ExportMenuButton, type ExportMenuItem } from "./ExportMenuButton";
@@ -182,6 +183,7 @@ export function DashboardView() {
   }, [dashboard]);
 
   const [activeTab, setActiveTab] = useState<string | null>(null);
+  const [showAnnotations, setShowAnnotations] = useState(true);
 
   // Reset local overrides when the dashboard definition changes (e.g. file edited on disk).
   useEffect(() => {
@@ -315,8 +317,25 @@ export function DashboardView() {
     key: format, label: format.toUpperCase(), onSelect: () => handleExport(format, current?.sources),
   }));
 
+  const toggleClass = (on: boolean) => `inline-flex items-center gap-1.5 h-7 px-2 rounded-sm border text-[13px] transition-all duration-100 ${
+    on
+      ? "border-[var(--dac-accent)] text-[var(--dac-accent)] hover:bg-[color-mix(in_srgb,var(--dac-accent)_8%,transparent)]"
+      : "border-[var(--dac-border)] bg-[var(--dac-background)] text-[var(--dac-text-secondary)] hover:text-[var(--dac-text-primary)] hover:border-[var(--dac-text-muted)] hover:bg-[var(--dac-surface-hover)]"
+  }`;
+  const hasAnnotations = Object.keys(dashboard.annotations ?? {}).length > 0;
+
   const headerActions = (
     <div data-dac-export-control className="flex items-center gap-1.5">
+      {hasAnnotations && (
+        <button type="button" onClick={() => setShowAnnotations((on) => !on)} aria-pressed={showAnnotations}
+          title={showAnnotations ? "Hide annotations" : "Show annotations"} className={toggleClass(showAnnotations)}>
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+            <path d="M5 2.5V13.5" />
+            <path d="M11 2.5V13.5" strokeDasharray="2 2" />
+          </svg>
+          Annotations
+        </button>
+      )}
       {!isStaticMode && filtersChanged && (
         <button type="button" onClick={() => resetFilters()} aria-label="Reset all filters"
           className="inline-flex items-center h-7 px-2 rounded-sm border border-[var(--dac-border)] text-[13px] text-[var(--dac-text-secondary)] hover:text-[var(--dac-text-primary)] hover:bg-[var(--dac-surface-hover)]">
@@ -328,11 +347,7 @@ export function DashboardView() {
       {!isStaticMode && (
         <button
           onClick={() => setYamlOpen(!yamlOpen)}
-          className={`inline-flex items-center gap-1.5 h-7 px-2 rounded-sm border text-[13px] transition-all duration-100 ${
-            yamlOpen
-              ? "border-[var(--dac-accent)] text-[var(--dac-accent)] hover:bg-[color-mix(in_srgb,var(--dac-accent)_8%,transparent)]"
-              : "border-[var(--dac-border)] bg-[var(--dac-background)] text-[var(--dac-text-secondary)] hover:text-[var(--dac-text-primary)] hover:border-[var(--dac-text-muted)] hover:bg-[var(--dac-surface-hover)]"
-          }`}
+          className={toggleClass(yamlOpen)}
           title="View YAML"
         >
           <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -375,6 +390,7 @@ export function DashboardView() {
 
   return (
     <CrossFilterContext.Provider key={dashboard.name} value={crossFilterContext}>
+    <AnnotationsVisibleContext.Provider value={showAnnotations}>
     <div
       className={`dac-layout h-screen overflow-hidden ${isResizing ? "dac-layout-resizing" : ""}`}
       style={{ gridTemplateColumns: gridColumns }}
@@ -460,6 +476,7 @@ export function DashboardView() {
         onResizeEnd={onResizeEnd}
       />
     </div>
+    </AnnotationsVisibleContext.Provider>
     </CrossFilterContext.Provider>
   );
 }

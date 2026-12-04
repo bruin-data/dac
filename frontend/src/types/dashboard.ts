@@ -15,8 +15,25 @@ export interface Dashboard {
   models?: Record<string, string>;
   filters?: Filter[];
   queries?: Record<string, Query>;
+  annotations?: Record<string, AnnotationSource>;
   rows: Row[];
   file_type?: "yaml" | "tsx";
+}
+
+export type DashStyle = "solid" | "dotted" | "dashed" | "long-dash";
+
+/** A query-backed source of vertical marker lines on date-axis charts. */
+export interface AnnotationSource {
+  sql?: string;
+  query?: string;
+  connection?: string;
+  data?: { columns: string[]; rows: unknown[][] };
+  date?: string;
+  label?: string;
+  category?: string;
+  color?: string;
+  dash?: DashStyle;
+  categories?: Record<string, { color?: string; dash?: DashStyle }>;
 }
 
 export interface Filter {
@@ -137,6 +154,7 @@ export interface Widget {
   yMax?: string | Record<string, string>;
   refLines?: RefLine[];  // reference guide lines (axis + value + optional label)
   refBands?: RefBand[];  // shaded reference bands (axis + from/to + optional label)
+  annotations?: string[]; // dashboard annotation sources drawn on this chart
   open?: string;       // candlestick: open column
   high?: string;       // candlestick: high column
   low?: string;        // candlestick: low column

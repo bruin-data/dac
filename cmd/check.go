@@ -105,6 +105,10 @@ func checkCmd() *cli.Command {
 					}
 				}
 
+				for name := range d.Annotations {
+					widgetNames[server.AnnotationJobID(name)] = "Annotation " + name
+				}
+
 				for _, name := range passiveWidgets {
 					fmt.Printf("  ✓ %-30s  static\n", name)
 				}

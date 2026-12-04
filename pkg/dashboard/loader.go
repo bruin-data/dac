@@ -2,8 +2,10 @@ package dashboard
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	sem "github.com/bruin-data/bruin/semantic-engine"
@@ -158,10 +160,20 @@ func postProcessDashboard(d *Dashboard) {
 			// Tabs are complete widgets: derive each tab's encoding on its own.
 			for k := range w.Tabs {
 				postProcessWidget(d, &w.Tabs[k])
+				defaultAnnotations(d, &w.Tabs[k])
 			}
 			postProcessWidget(d, w)
+			defaultAnnotations(d, w)
 		}
 	}
+}
+
+// defaultAnnotations gives a chart that doesn't choose its annotations every dashboard source.
+func defaultAnnotations(d *Dashboard, w *Widget) {
+	if w.Annotations != nil || len(d.Annotations) == 0 || !w.AcceptsAnnotations() {
+		return
+	}
+	w.Annotations = slices.Sorted(maps.Keys(d.Annotations))
 }
 
 // postProcessWidget fills x/y for a semantic widget (or tab) that omits them.

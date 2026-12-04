@@ -20,6 +20,7 @@ export { TextWidget } from "./components/widgets/TextWidget";
 export { useDashboard, useDashboardList } from "./hooks/useDashboard";
 export { useFilterOptions } from "./hooks/useFilterOptions";
 export { useWidgetQuery } from "./hooks/useWidgetQuery";
+export { AnnotationsVisibleContext } from "./hooks/useAnnotations";
 export { buildDefaultFilters } from "./lib/filterParams";
 
 export type * from "./types/dashboard";

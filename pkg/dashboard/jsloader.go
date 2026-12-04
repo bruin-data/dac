@@ -16,7 +16,7 @@ import (
 // esbuild converts <Tag> to h(Tag, ...) where Tag is a variable reference;
 // we define each as a string constant so h() receives a string.
 var jsxTags = []string{
-	"Dashboard", "Row", "Filter", "Query",
+	"Dashboard", "Row", "Filter", "Query", "Annotation",
 	"Metric", "Chart", "Table", "Text", "Divider", "Image",
 	"Tabs", "Tab", "WidgetTabs",
 }
@@ -451,6 +451,22 @@ func vnodeToDashboard(root *vnode) (*Dashboard, error) {
 			}
 			d.Queries[name] = q
 
+		case "Annotation":
+			if d.Annotations == nil {
+				d.Annotations = make(map[string]Annotation)
+			}
+			d.Annotations[asString(child.Props["name"])] = Annotation{
+				SQL:        asString(child.Props["sql"]),
+				QueryRef:   asString(child.Props["query"]),
+				Connection: asString(child.Props["connection"]),
+				Date:       asString(child.Props["date"]),
+				Label:      asString(child.Props["label"]),
+				Category:   asString(child.Props["category"]),
+				Color:      asString(child.Props["color"]),
+				Dash:       asString(child.Props["dash"]),
+				Categories: asAnnotationStyles(child.Props["categories"]),
+			}
+
 		default:
 			// A widget at the top level (outside a Row) — wrap in its own Row.
 			w := vnodeToWidget(child)
@@ -598,6 +614,8 @@ func vnodeToWidget(n *vnode) Widget {
 		YMax:       asBoundEncoding(n.Props["yMax"]),
 		RefLines:   asRefLines(n.Props["refLines"]),
 		RefBands:   asRefBands(n.Props["refBands"]),
+
+		Annotations: asStringSlice(n.Props["annotations"]),
 
 		// Table fields
 		Columns:    asTableColumns(n.Props["columns"]),
@@ -761,6 +779,19 @@ func asRefLines(v interface{}) []RefLine {
 			Label: asString(m["label"]),
 			Color: asString(m["color"]),
 		})
+	}
+	return out
+}
+
+func asAnnotationStyles(v interface{}) map[string]AnnotationStyle {
+	raw, ok := v.(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	out := make(map[string]AnnotationStyle, len(raw))
+	for category, item := range raw {
+		m, _ := item.(map[string]interface{})
+		out[category] = AnnotationStyle{Color: asString(m["color"]), Dash: asString(m["dash"])}
 	}
 	return out
 }

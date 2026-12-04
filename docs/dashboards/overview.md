@@ -79,6 +79,7 @@ See [TSX Format](/dashboards/tsx).
 | [Rows](/dashboards/layout) | Horizontal containers using a 12-column grid |
 | [Filters](/dashboards/filters) | Interactive controls injected into SQL and semantic queries |
 | [Queries](/dashboards/queries) | Named SQL or semantic queries reusable across widgets |
+| [Annotations](/dashboards/annotations) | Query-driven event lines (releases, rollouts) on every date-axis chart |
 | [Semantic Layer](/dashboards/semantic-layer) | External semantic models loaded from `semantic/` |
 | [Themes](/dashboards/themes) | Visual customization via design tokens |
 | [Schemas](/dashboards/schemas) | Versioned YAML contracts for dashboards, semantic models, and themes |
@@ -117,6 +118,7 @@ Dashboard
 ├── model / models (optional semantic defaults)
 ├── filters (optional)
 ├── queries (optional)
+├── annotations (optional)
 └── rows
     └── widgets
 ```

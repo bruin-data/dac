@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"reflect"
@@ -33,6 +34,8 @@ type WidgetJob struct {
 	// the dashboard-facing name so widgets resolve the column.
 	ColumnRenames map[string]string
 	Series        []SeriesJob
+	// Annotation reshapes the result into the annotation columns.
+	Annotation *dashboard.Annotation
 }
 
 // SeriesJob is model sparkline columns sharing one x; empty SQL means merged.
@@ -285,14 +288,21 @@ func ResolveWidgetJobs(d *dashboard.Dashboard, filters map[string]any, backends 
 	}
 	connectionType := query.NewConnectionTypeResolver(backends...)
 	var jobs []WidgetJob
+	annotations := map[string]bool{}
 	for i, row := range d.Rows {
 		for j := range row.Widgets {
 			widget := row.Widgets[j]
+			for _, name := range widget.Annotations {
+				annotations[name] = true
+			}
 
 			// One job per tab, keyed r{i}-w{j}::{tab name}.
 			if widget.HasTabs() {
 				for k := range widget.Tabs {
 					tab := widget.ResolvedTab(k)
+					for _, name := range tab.Annotations {
+						annotations[name] = true
+					}
 					job, err := resolveWidgetJob(d, filters, WidgetTabID(i, j, tab.Name), &tab, connectionType)
 					if err != nil {
 						return nil, err
@@ -314,7 +324,100 @@ func ResolveWidgetJobs(d *dashboard.Dashboard, filters map[string]any, backends 
 		}
 	}
 
+	// Only sources some chart draws run; one job serves every chart that uses it.
+	for _, name := range slices.Sorted(maps.Keys(annotations)) {
+		job, err := resolveAnnotationJob(d, filters, name, connectionType)
+		if err != nil {
+			return nil, err
+		}
+		jobs = append(jobs, job)
+	}
+
 	return jobs, nil
+}
+
+// AnnotationJobID is the data id of a dashboard annotation source.
+func AnnotationJobID(name string) string {
+	return "annotations:" + name
+}
+
+func resolveAnnotationJob(d *dashboard.Dashboard, filters map[string]any, name string, connectionType func(string) (string, error)) (WidgetJob, error) {
+	a, ok := d.Annotations[name]
+	if !ok {
+		return WidgetJob{}, fmt.Errorf("annotation %q is not defined", name)
+	}
+	job := WidgetJob{ID: AnnotationJobID(name), Annotation: &a, InlineData: a.Data}
+	if a.Data != nil {
+		return job, nil
+	}
+	sql, conn, err := a.ResolvedQuery(d)
+	if err != nil {
+		return WidgetJob{}, fmt.Errorf("annotation %q: %w", name, err)
+	}
+	dialect, err := connectionType(conn)
+	if err != nil {
+		return WidgetJob{}, err
+	}
+	job.SQL, err = tmpl.RenderSQL(sql, filters, dialect)
+	if err != nil {
+		return WidgetJob{}, fmt.Errorf("annotation %q: template error: %w", name, err)
+	}
+	job.Connection = conn
+	return job, nil
+}
+
+// annotationResult reshapes a source's rows into date, label, category, color
+// and dash, resolving each row's style so clients only draw.
+func annotationResult(a *dashboard.Annotation, wr *WidgetQueryResult) *WidgetQueryResult {
+	if wr.Error != "" {
+		return wr
+	}
+	dateCol, labelCol, categoryCol := a.Columns()
+	index := func(name string) int {
+		for i, c := range wr.Columns {
+			if strings.EqualFold(c.Name, name) {
+				return i
+			}
+		}
+		return -1
+	}
+	date, label, category := index(dateCol), index(labelCol), index(categoryCol)
+	if date < 0 || label < 0 {
+		return &WidgetQueryResult{Query: wr.Query, Error: fmt.Sprintf("annotation query must return %q and %q columns", dateCol, labelCol)}
+	}
+	out := &WidgetQueryResult{Query: wr.Query, Rows: [][]any{}}
+	for _, name := range []string{dashboard.AnnotationDate, dashboard.AnnotationLabel, dashboard.AnnotationCategory, dashboard.AnnotationColor, dashboard.AnnotationDash} {
+		out.Columns = append(out.Columns, struct {
+			Name string `json:"name"`
+			Type string `json:"type,omitempty"`
+		}{Name: name})
+	}
+	cell := func(row []any, idx int) any {
+		if idx < 0 || idx >= len(row) {
+			return nil
+		}
+		return row[idx]
+	}
+	for _, row := range wr.Rows {
+		if cell(row, date) == nil {
+			continue
+		}
+		var cat any
+		var key string
+		if v := cell(row, category); v != nil {
+			cat, key = v, fmt.Sprint(v)
+		}
+		style := a.Style(key)
+		out.Rows = append(out.Rows, []any{cell(row, date), cell(row, label), cat, nullable(style.Color), nullable(style.Dash)})
+	}
+	return out
+}
+
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 // resolveWidgetJob builds the job for one widget (or tab) under the given id, or
@@ -381,6 +484,11 @@ func resolveWidgetJob(d *dashboard.Dashboard, filters map[string]any, id string,
 // ExecuteWidgetQuery runs a single widget SQL query against the given backend.
 // Widgets carrying inline static data are returned directly without a backend call.
 func ExecuteWidgetQuery(ctx context.Context, backend query.Backend, j WidgetJob) *WidgetQueryResult {
+	if j.Annotation != nil {
+		a := j.Annotation
+		j.Annotation = nil
+		return annotationResult(a, ExecuteWidgetQuery(ctx, backend, j))
+	}
 	if j.InlineData != nil {
 		wr := &WidgetQueryResult{Rows: j.InlineData.Rows}
 		for _, name := range j.InlineData.Columns {

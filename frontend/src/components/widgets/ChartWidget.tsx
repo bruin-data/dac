@@ -18,6 +18,8 @@ import { RowHeightContext } from "../../themes/RowContext";
 import { VegaLiteChart } from "./VegaLiteChart";
 import { useCrossFilters } from "../../hooks/useCrossFilter";
 import { crossFilterDateRange, previewCrossFilterRows } from "../../lib/crossFilter";
+import { placeAnnotations, type PlacedAnnotations } from "../../lib/annotations";
+import { ChartAnnotationsContext } from "../../hooks/useAnnotations";
 
 const DEFAULT_CHART_HEIGHT = 240;
 // Approx pixels consumed by the widget frame's title/padding above the chart.
@@ -251,7 +253,7 @@ interface TooltipPayloadEntry {
   value?: unknown;
 }
 
-function CustomTooltip({ active, payload, label, labelFormatter = formatAxisTick, valueFormatter = formatTooltipValue, valueFormatterFor, nameFormatter }: {
+function CustomTooltip({ active, payload, label, labelFormatter = formatAxisTick, valueFormatter = formatTooltipValue, valueFormatterFor, nameFormatter, annotations }: {
   active?: boolean;
   payload?: TooltipPayloadEntry[];
   label?: unknown;
@@ -262,11 +264,24 @@ function CustomTooltip({ active, payload, label, labelFormatter = formatAxisTick
   valueFormatterFor?: (dataKey: unknown) => (val: unknown) => string;
   // Maps a payload entry's name for display (e.g. pie slice renames).
   nameFormatter?: (name: unknown) => string;
+  annotations?: Map<string, PlacedAnnotations>;
 }) {
   if (!active || !payload?.length) return null;
+  const notes = annotations?.get(String(label))?.items;
   return (
     <div data-dac-control className="dac-tooltip">
       <div className="dac-tooltip-label">{labelFormatter(label)}</div>
+      {notes && (
+        <div className="dac-tooltip-annotations">
+          {notes.map((note, i) => (
+            <div key={i} className="dac-tooltip-row">
+              <span className="dac-tooltip-annotation" style={{ borderLeftColor: note.color, borderLeftStyle: note.dash && note.dash !== "solid" ? "dashed" : "solid" }} />
+              <span className="dac-tooltip-name">{note.label}{note.snapped ? ` · ${labelFormatter(note.date)}` : ""}</span>
+              {note.category && <span className="dac-tooltip-category">{note.category}</span>}
+            </div>
+          ))}
+        </div>
+      )}
       {payload.map((p, i) => (
         <div key={i} className="dac-tooltip-row">
           <span className="dac-tooltip-dot" style={{ background: p.color ?? p.fill }} />
@@ -1362,6 +1377,7 @@ export function ChartWidget({ widget, data }: Props) {
 
 function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: RefObject<{ x: number; y: number } | null>; titleOffset?: number }) {
   const interactions = useCrossFilters(widget, data);
+  const annotations = useContext(ChartAnnotationsContext);
   const pointDates = ["calendar", "candlestick", "sparkline", "xmr"].includes(widget.chart ?? "");
   const interaction = interactions.some((binding) => binding.filter.type !== "date-range" || pointDates);
   const dateBinding = interactions.find((binding) => binding.filter.type === "date-range");
@@ -1624,7 +1640,13 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
 
   const cartesianMargin = { top: 4, right: hasDual ? 12 : 8, bottom: 4, left: 4 };
   const gridProps = { vertical: false, stroke: gridColor, strokeOpacity: 0.5, strokeDasharray: "3 3" };
-  const cartesianTooltip = <CustomTooltip labelFormatter={xTooltip} valueFormatter={yTooltipValue} valueFormatterFor={valueFormatterFor} />;
+  const placedAnnotations = xKey ? placeAnnotations(chartData.map((row) => row[xKey]), annotations) : new Map<string, PlacedAnnotations>();
+  const annotationLines = (yAxisId?: "left" | "right") => [...placedAnnotations.values()].flatMap(({ x, items }) =>
+    items.map((note, i) => (
+      <ReferenceLine key={`note-${String(x)}-${i}`} x={x as string} yAxisId={yAxisId}
+        stroke={note.color ?? axisColor} strokeDasharray={dashArrayFor(note.dash)} strokeWidth={1} />
+    )));
+  const cartesianTooltip = <CustomTooltip labelFormatter={xTooltip} valueFormatter={yTooltipValue} valueFormatterFor={valueFormatterFor} annotations={placedAnnotations} />;
 
   switch (widget.chart) {
     case "line": {
@@ -1676,6 +1698,7 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
               />
             ))}
             {renderRefs(widget, leftAxisId)}
+            {annotationLines(leftAxisId)}
             {rangeHighlight}
           </LineOrComposed>
         </ResponsiveContainer>
@@ -1728,7 +1751,7 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
                 {rightYAxis}
               </>
             )}
-            <Tooltip content={<CustomTooltip labelFormatter={xTooltip} valueFormatter={valueTooltip} valueFormatterFor={widget.normalized ? undefined : valueFormatterFor} />} cursor={{ fill: gridColor, fillOpacity: 0.2 }} />
+            <Tooltip content={<CustomTooltip labelFormatter={xTooltip} valueFormatter={valueTooltip} valueFormatterFor={widget.normalized ? undefined : valueFormatterFor} annotations={horizontal ? undefined : placedAnnotations} />} cursor={{ fill: gridColor, fillOpacity: 0.2 }} />
             {series.length > 1 && <Legend content={(props) => <div data-dac-control><DefaultLegendContent {...props} /></div>} wrapperStyle={AXIS_STYLE} iconSize={7} />}
             {series.map((field, i) => (
               <Bar data-dac-mark=""
@@ -1751,6 +1774,7 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
               </Bar>
             ))}
             {renderRefs(widget, horizontal ? undefined : leftAxisId)}
+            {!horizontal && annotationLines(leftAxisId)}
           </BarChart>
         </ResponsiveContainer>
       );
@@ -1805,6 +1829,7 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
               />
             ))}
             {renderRefs(widget, leftAxisId)}
+            {annotationLines(leftAxisId)}
             {rangeHighlight}
           </AreaChart>
         </ResponsiveContainer>
@@ -1943,6 +1968,7 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
                 </Bar>
               ),
             )}
+            {annotationLines(leftAxisId)}
           </ComposedChart>
         </ResponsiveContainer>
       );
