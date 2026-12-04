@@ -7,7 +7,12 @@ import { widgetQueryOptions } from "./useWidgetQuery";
 
 export const AnnotationsVisibleContext = createContext(true);
 
-export const ChartAnnotationsContext = createContext<ChartAnnotation[]>([]);
+export interface ChartAnnotations {
+  items: ChartAnnotation[];
+  failed: { name: string; error: string }[];
+}
+
+export const ChartAnnotationsContext = createContext<ChartAnnotations>({ items: [], failed: [] });
 
 export const AnnotationPresenceContext = createContext<((widgetId: string, draws: boolean) => void) | null>(null);
 
@@ -16,10 +21,17 @@ export function useChartAnnotations(
   dashboardName: string,
   widget: Widget,
   filters: Record<string, unknown> | undefined,
-): ChartAnnotation[] {
+): ChartAnnotations {
   const client = useDataClient();
+  const names = widget.annotations ?? [];
   return useQueries({
-    queries: (widget.annotations ?? []).map((name) => widgetQueryOptions(client, dashboardName, annotationDataId(name), filters)),
-    combine: (results) => results.flatMap((result) => readAnnotations(result.data)),
+    queries: names.map((name) => widgetQueryOptions(client, dashboardName, annotationDataId(name), filters)),
+    combine: (results) => ({
+      items: results.flatMap((result) => readAnnotations(result.data)),
+      failed: results.flatMap((result, i) => {
+        const error = result.error?.message ?? result.data?.error;
+        return error ? [{ name: names[i], error }] : [];
+      }),
+    }),
   });
 }

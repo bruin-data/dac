@@ -822,7 +822,7 @@ func validateInlineAnnotationData(prefix string, a *Annotation) []string {
 	date, label, _ := a.Columns()
 	var errs []string
 	for _, column := range []string{date, label} {
-		if !slices.Contains(a.Data.Columns, column) {
+		if !slices.ContainsFunc(a.Data.Columns, func(name string) bool { return strings.EqualFold(name, column) }) {
 			errs = append(errs, fmt.Sprintf("%s: data has no %q column", prefix, column))
 		}
 	}

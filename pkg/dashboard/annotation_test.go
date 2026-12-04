@@ -180,3 +180,34 @@ func TestLoadTSXFile_Annotations(t *testing.T) {
 		t.Errorf("opted-out chart annotations = %#v", got)
 	}
 }
+
+func TestAnnotationConnectionOverridesNamedQuery(t *testing.T) {
+	d := &Dashboard{
+		Connection: "warehouse",
+		Queries:    map[string]Query{"releases": {SQL: "SELECT 1", Connection: "analytics"}},
+	}
+	cases := []struct {
+		a    Annotation
+		want string
+	}{
+		{Annotation{QueryRef: "releases", Connection: "events"}, "events"},
+		{Annotation{QueryRef: "releases"}, "analytics"},
+		{Annotation{SQL: "SELECT 1"}, "warehouse"},
+	}
+	for _, tc := range cases {
+		_, conn, err := tc.a.ResolvedQuery(d)
+		assertNoErr(t, err)
+		if conn != tc.want {
+			t.Errorf("%+v ran on %q, want %q", tc.a, conn, tc.want)
+		}
+	}
+}
+
+func TestInlineAnnotationColumnsIgnoreCase(t *testing.T) {
+	d := &Dashboard{
+		Name:        "Game",
+		Annotations: map[string]Annotation{"releases": {Data: &WidgetData{Columns: []string{"DATE", "Label"}, Rows: [][]any{{"2026-11-13", "0.25.0"}}}}},
+		Rows:        []Row{{Widgets: []Widget{{Name: "Note", Type: WidgetTypeText, Content: "hi"}}}},
+	}
+	assertNoErr(t, Validate(d))
+}

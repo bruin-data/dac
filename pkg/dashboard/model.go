@@ -223,7 +223,8 @@ func (a *Annotation) ResolvedQuery(d *Dashboard) (sql, connection string, err er
 	if !ok {
 		return "", "", fmt.Errorf("query %q not found in queries map", a.QueryRef)
 	}
-	return sql, connection, nil
+	// Unlike a widget's, a source's connection also overrides its named query's.
+	return sql, cmp.Or(a.Connection, connection), nil
 }
 
 // resolveSQL prefers a named query over inline SQL; ok is false when the named query is missing.

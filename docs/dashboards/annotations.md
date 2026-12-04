@@ -104,7 +104,7 @@ While at least one chart on screen draws annotation lines, the dashboard header 
 
 ## Validation
 
-`dac validate` checks that each source sets exactly one of `sql`, `query` or `data`, that named queries exist and are SQL, that colours and dash styles are valid, and that widgets list only defined sources on supported charts. `dac check` and `dac validate --with-database` run each source's query alongside the widget queries, labelled `Annotation <name>`. A query that doesn't return its date and label columns fails with an error naming them.
+`dac validate` checks that each source sets exactly one of `sql`, `query` or `data`, that named queries exist and are SQL, that colours and dash styles are valid, and that widgets list only defined sources on supported charts. `dac check` and `dac validate --with-database` run each source's query alongside the widget queries, labelled `Annotation <name>`. A query that doesn't return its date and label columns fails with an error naming them. On the dashboard, a chart whose annotation source fails still renders, with a small warning mark in its top-right corner; hover it to see the source and the error.
 
 ## TSX
 

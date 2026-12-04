@@ -18,7 +18,7 @@ import { RowHeightContext } from "../../themes/RowContext";
 import { VegaLiteChart } from "./VegaLiteChart";
 import { CrossFilterWidgetContext, useCrossFilters } from "../../hooks/useCrossFilter";
 import { crossFilterDateRange, previewCrossFilterRows } from "../../lib/crossFilter";
-import { placeAnnotations, type PlacedAnnotations } from "../../lib/annotations";
+import { dateAxis, placeAnnotations, type PlacedAnnotations } from "../../lib/annotations";
 import { ISO_DATE_RE, YEAR_MONTH_RE } from "../../lib/dates";
 import { AnnotationPresenceContext, AnnotationsVisibleContext, ChartAnnotationsContext } from "../../hooks/useAnnotations";
 
@@ -1389,7 +1389,8 @@ function useReportAnnotations(draws: boolean) {
 
 function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: RefObject<{ x: number; y: number } | null>; titleOffset?: number }) {
   const interactions = useCrossFilters(widget, data);
-  const annotations = useContext(ChartAnnotationsContext);
+  const { items: annotations, failed: failedAnnotations } = useContext(ChartAnnotationsContext);
+  const annotationsVisible = useContext(AnnotationsVisibleContext);
   const pointDates = ["calendar", "candlestick", "sparkline", "xmr"].includes(widget.chart ?? "");
   const interaction = interactions.some((binding) => binding.filter.type !== "date-range" || pointDates);
   const dateBinding = interactions.find((binding) => binding.filter.type === "date-range");
@@ -1408,9 +1409,13 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
   // If the old aggregates cannot represent this selection, wait for fresh data.
   const chartData = previewCrossFilterRows(sourceData, interactions);
   const xKey = axisField(widget.x);
-  const placedAnnotations = xKey ? placeAnnotations(chartData.map((row) => row[xKey]), annotations) : NO_ANNOTATIONS;
+  const axis = xKey ? dateAxis(chartData.map((row) => row[xKey])) : undefined;
+  const placedAnnotations = axis ? placeAnnotations(axis, annotations) : NO_ANNOTATIONS;
   useReportAnnotations(placedAnnotations.size > 0);
-  const shownAnnotations = useContext(AnnotationsVisibleContext) ? placedAnnotations : NO_ANNOTATIONS;
+  const shownAnnotations = annotationsVisible ? placedAnnotations : NO_ANNOTATIONS;
+  const annotationWarning = annotationsVisible && axis && failedAnnotations.length && widget.horizontal !== true
+    ? `Annotations failed to load: ${failedAnnotations.map((f) => `${f.name} (${f.error})`).join("; ")}`
+    : undefined;
   if (!chartData.length) {
     return <div className="flex items-center justify-center text-[var(--dac-text-muted)] text-xs"
       style={{ height: chartHeight }} role={pending ? "status" : undefined}>{pending ? "Loading…" : "No data"}</div>;
@@ -1662,7 +1667,7 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
     )));
   const cartesianTooltip = <CustomTooltip labelFormatter={xTooltip} valueFormatter={yTooltipValue} valueFormatterFor={valueFormatterFor} annotations={shownAnnotations} />;
 
-  switch (widget.chart) {
+  const chart = (() => { switch (widget.chart) {
     case "line": {
       const colorKey = widget.color?.field;
       const pivoted = colorKey && xKey && yKeys[0] ? pivotByColor(chartData, xKey, yKeys[0], colorKey) : null;
@@ -2363,5 +2368,13 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
 
     default:
       return <div className="text-[var(--dac-text-muted)] text-xs">Unknown chart: {widget.chart}</div>;
-  }
+  } })();
+  if (!annotationWarning) return chart;
+  return (
+    <div className="relative">
+      {chart}
+      <span data-dac-control role="img" aria-label={annotationWarning} title={annotationWarning}
+        className="absolute top-0 right-1 text-[11px] leading-none text-[var(--dac-error)]">⚠</span>
+    </div>
+  );
 }

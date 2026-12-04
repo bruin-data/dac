@@ -8,9 +8,8 @@ export function parseChartDate(value: unknown): number | undefined {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? undefined : value.getTime();
   if (typeof value !== "string") return undefined;
   const s = value.trim();
-  if (YEAR_MONTH_RE.test(s)) return Date.parse(`${s}-01`);
-  if (!ISO_DATE_RE.test(s)) return undefined;
-  let iso = s.replace(" ", "T");
+  if (!YEAR_MONTH_RE.test(s) && !ISO_DATE_RE.test(s)) return undefined;
+  let iso = s.length === 7 ? `${s}-01` : s.replace(" ", "T");
   if (iso.length > 10) {
     iso = iso.replace(/([+-]\d{2})$/, "$1:00");
     if (!OFFSET_RE.test(iso)) iso += "Z";
