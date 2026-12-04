@@ -9,17 +9,17 @@ export const AnnotationsVisibleContext = createContext(true);
 
 export const ChartAnnotationsContext = createContext<ChartAnnotation[]>([]);
 
+export const AnnotationPresenceContext = createContext<((widgetId: string, draws: boolean) => void) | null>(null);
+
 // Charts sharing a source and filters share one request through the widget query cache.
 export function useChartAnnotations(
   dashboardName: string,
   widget: Widget,
   filters: Record<string, unknown> | undefined,
-  visible: boolean,
 ): ChartAnnotation[] {
   const client = useDataClient();
-  const names = visible ? widget.annotations ?? [] : [];
   return useQueries({
-    queries: names.map((name) => widgetQueryOptions(client, dashboardName, annotationDataId(name), filters)),
+    queries: (widget.annotations ?? []).map((name) => widgetQueryOptions(client, dashboardName, annotationDataId(name), filters)),
     combine: (results) => results.flatMap((result) => readAnnotations(result.data)),
   });
 }

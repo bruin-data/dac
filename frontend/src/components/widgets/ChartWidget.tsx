@@ -16,11 +16,11 @@ import { useTokens } from "../../themes/TemplateProvider";
 import { cellColor, resolveScale } from "./conditionalFormat";
 import { RowHeightContext } from "../../themes/RowContext";
 import { VegaLiteChart } from "./VegaLiteChart";
-import { useCrossFilters } from "../../hooks/useCrossFilter";
+import { CrossFilterWidgetContext, useCrossFilters } from "../../hooks/useCrossFilter";
 import { crossFilterDateRange, previewCrossFilterRows } from "../../lib/crossFilter";
 import { placeAnnotations, type PlacedAnnotations } from "../../lib/annotations";
 import { ISO_DATE_RE, YEAR_MONTH_RE } from "../../lib/dates";
-import { ChartAnnotationsContext } from "../../hooks/useAnnotations";
+import { AnnotationPresenceContext, AnnotationsVisibleContext, ChartAnnotationsContext } from "../../hooks/useAnnotations";
 
 const DEFAULT_CHART_HEIGHT = 240;
 // Approx pixels consumed by the widget frame's title/padding above the chart.
@@ -1374,6 +1374,19 @@ export function ChartWidget({ widget, data }: Props) {
   );
 }
 
+const NO_ANNOTATIONS = new Map<string, PlacedAnnotations>();
+
+// Hidden lines still count, so the dashboard keeps its toggle to show them again.
+function useReportAnnotations(draws: boolean) {
+  const report = useContext(AnnotationPresenceContext);
+  const widgetId = useContext(CrossFilterWidgetContext);
+  useEffect(() => {
+    if (!report || !widgetId || !draws) return;
+    report(widgetId, true);
+    return () => report(widgetId, false);
+  }, [report, widgetId, draws]);
+}
+
 function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: RefObject<{ x: number; y: number } | null>; titleOffset?: number }) {
   const interactions = useCrossFilters(widget, data);
   const annotations = useContext(ChartAnnotationsContext);
@@ -1394,6 +1407,10 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
   // Narrow clicked categories immediately, without a faded copy of the old chart.
   // If the old aggregates cannot represent this selection, wait for fresh data.
   const chartData = previewCrossFilterRows(sourceData, interactions);
+  const xKey = axisField(widget.x);
+  const placedAnnotations = xKey ? placeAnnotations(chartData.map((row) => row[xKey]), annotations) : NO_ANNOTATIONS;
+  useReportAnnotations(placedAnnotations.size > 0);
+  const shownAnnotations = useContext(AnnotationsVisibleContext) ? placedAnnotations : NO_ANNOTATIONS;
   if (!chartData.length) {
     return <div className="flex items-center justify-center text-[var(--dac-text-muted)] text-xs"
       style={{ height: chartHeight }} role={pending ? "status" : undefined}>{pending ? "Loading…" : "No data"}</div>;
@@ -1449,7 +1466,6 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
   // Recharts fills a Line's dots white; with no stroke they'd vanish on a light background, so they take the series color.
   const dotFor = (n: number, fill?: string) => (showMarkers && n <= 30 ? { r: 2, strokeWidth: 0, ...(fill && { fill }), "data-dac-mark": "" } : false);
 
-  const xKey = axisField(widget.x);
   const yKeys = axisFields(widget.y);
   // A heatmap's y is a category dimension, never the cell value.
   const valueKey = valueField(widget.value) || (widget.chart === "heatmap" ? undefined : yKeys[0]) || widget.metrics?.[0] || widget.metric || "value";
@@ -1639,13 +1655,12 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
 
   const cartesianMargin = { top: 4, right: hasDual ? 12 : 8, bottom: 4, left: 4 };
   const gridProps = { vertical: false, stroke: gridColor, strokeOpacity: 0.5, strokeDasharray: "3 3" };
-  const placedAnnotations = xKey ? placeAnnotations(chartData.map((row) => row[xKey]), annotations) : new Map<string, PlacedAnnotations>();
-  const annotationLines = (yAxisId?: "left" | "right") => [...placedAnnotations.values()].flatMap(({ x, items }) =>
+  const annotationLines = (yAxisId?: "left" | "right") => [...shownAnnotations.values()].flatMap(({ x, items }) =>
     items.map((event, i) => (
       <ReferenceLine key={`annotation-${String(x)}-${i}`} x={x as string} yAxisId={yAxisId}
         stroke={event.color ?? axisColor} strokeDasharray={dashArrayFor(event.dash)} strokeWidth={1} />
     )));
-  const cartesianTooltip = <CustomTooltip labelFormatter={xTooltip} valueFormatter={yTooltipValue} valueFormatterFor={valueFormatterFor} annotations={placedAnnotations} />;
+  const cartesianTooltip = <CustomTooltip labelFormatter={xTooltip} valueFormatter={yTooltipValue} valueFormatterFor={valueFormatterFor} annotations={shownAnnotations} />;
 
   switch (widget.chart) {
     case "line": {
@@ -1750,7 +1765,7 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
                 {rightYAxis}
               </>
             )}
-            <Tooltip content={<CustomTooltip labelFormatter={xTooltip} valueFormatter={valueTooltip} valueFormatterFor={widget.normalized ? undefined : valueFormatterFor} annotations={horizontal ? undefined : placedAnnotations} />} cursor={{ fill: gridColor, fillOpacity: 0.2 }} />
+            <Tooltip content={<CustomTooltip labelFormatter={xTooltip} valueFormatter={valueTooltip} valueFormatterFor={widget.normalized ? undefined : valueFormatterFor} annotations={horizontal ? undefined : shownAnnotations} />} cursor={{ fill: gridColor, fillOpacity: 0.2 }} />
             {series.length > 1 && <Legend content={(props) => <div data-dac-control><DefaultLegendContent {...props} /></div>} wrapperStyle={AXIS_STYLE} iconSize={7} />}
             {series.map((field, i) => (
               <Bar data-dac-mark=""

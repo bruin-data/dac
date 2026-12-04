@@ -100,7 +100,7 @@ annotations:
 
 ## Showing and hiding
 
-When a dashboard defines annotations, the header shows an **Annotations** toggle. It hides or shows every annotation line on the dashboard for the current viewer, without re-running any chart query.
+While at least one chart on screen draws annotation lines, the dashboard header shows an annotations button (two vertical lines). It hides or shows every annotation line for the current viewer without re-running any chart query. Press `A` to do the same from the keyboard. The choice resets on reload.
 
 ## Validation
 

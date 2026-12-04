@@ -1,6 +1,6 @@
-import { useContext, useState } from "react";
+import { useState } from "react";
 import { useWidgetQuery } from "../hooks/useWidgetQuery";
-import { AnnotationsVisibleContext, ChartAnnotationsContext, useChartAnnotations } from "../hooks/useAnnotations";
+import { ChartAnnotationsContext, useChartAnnotations } from "../hooks/useAnnotations";
 import { useWidgetCrossFilter, CrossFilterReadyContext, CrossFilterWidgetContext } from "../hooks/useCrossFilter";
 import type { Widget } from "../types/dashboard";
 import type { WidgetFrameProps } from "../types/template";
@@ -57,7 +57,7 @@ function DataWidgetInner({
 }) {
   const { queryFilters, resetEvents } = useWidgetCrossFilter(widgetId, filters);
   const { data, isLoading, isPlaceholderData } = useWidgetQuery(dashboardName, widgetId, queryFilters, true);
-  const annotations = useChartAnnotations(dashboardName, widget, queryFilters, useContext(AnnotationsVisibleContext));
+  const annotations = useChartAnnotations(dashboardName, widget, queryFilters);
   return (
     <CrossFilterWidgetContext.Provider value={widgetId}>
       <CrossFilterReadyContext.Provider value={!isLoading && !isPlaceholderData && !data?.error}>
