@@ -55,7 +55,7 @@ To choose sources for one chart, list them on the widget. To leave a chart out, 
   # ...
 ```
 
-On a chart grouped by week or month, an annotation sits on the bucket that contains its date, and the tooltip adds the exact date. Annotations outside the chart's date range are not drawn.
+On a chart grouped by week or month, an annotation sits on the bucket that contains its date, and the tooltip adds the exact date. Annotations outside the chart's date range are not drawn. A chart with a single date can't tell how long its bucket is: one month if the date is the 1st, otherwise every annotation from that date on.
 
 ## Source fields
 

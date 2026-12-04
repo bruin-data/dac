@@ -50,6 +50,7 @@ const isMonthStart = (t: number) => { const d = new Date(t); return d.getUTCDate
 const monthIndex = (t: number) => { const d = new Date(t); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
 
 // End of the last bucket: month-start axes step by calendar months, others by the smallest gap.
+// A lone non-month date can't reveal its bucket size, so it takes every later event.
 function axisEnd(points: AxisPoint[]): number {
   const last = points[points.length - 1].t;
   const gaps = points.slice(1).map((p, i) => [p.t, points[i].t]);
@@ -59,7 +60,7 @@ function axisEnd(points: AxisPoint[]): number {
     end.setUTCMonth(end.getUTCMonth() + months);
     return end.getTime();
   }
-  return last + Math.min(...gaps.map(([b, a]) => b - a), gaps.length ? Infinity : DAY_MS);
+  return gaps.length ? last + Math.min(...gaps.map(([b, a]) => b - a)) : Infinity;
 }
 
 // Each annotation lands on the latest x at or before its date.
