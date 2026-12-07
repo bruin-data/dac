@@ -308,6 +308,24 @@ The `funnel` chart shows conversion through ordered stages: one bar per stage wi
 
 Confidence intervals use `yMin`/`yMax` (the lower/upper bound columns): on `line`/`area` they shade a CI **band** behind the estimate line; on `bar` they become **error-bar caps**; the `forest` chart draws a point estimate + horizontal CI per category (grey when the interval spans 0, `horizontal: false` for a vertical dot-and-whisker). `y` is the estimate only. `yMin`/`yMax` are a single column, or a per-series map `{seriesColumn: boundColumn}` for multi-line bands. Compute the bounds in SQL (e.g. `effect ± 1.96*stderr`). Reference guides: `refLines: [{ axis: x|y, value, label? }]` (dashed line, e.g. a 0 "no-effect" mark) and `refBands: [{ axis: x|y, from, to, label? }]` (a shaded range, e.g. a ±MDE band).
 
+### Annotations (event lines)
+
+Use dashboard-level `annotations` for release / rollout / incident markers on time-series charts. Each source is a SQL query (`sql`, or `query` naming a SQL query) or inline `data` that returns a `date` and `label` column, plus an optional `category`. Every row becomes a vertical line on every date-axis `line`/`area`/vertical `bar`/`combo` chart, with the label in the hover tooltip. Rename columns with `date`/`label`/`category`, and style with `color`/`dash` or per-category `categories: {release: {color: "#111827", dash: solid}}`. The query gets the dashboard filters, so restrict it to the date-range filter. A widget can pick sources with `annotations: [name]` or opt out with `annotations: []`. Don't repeat sources on each widget, and don't fake events with `refLines`, which only take literal numbers.
+
+```yaml
+annotations:
+  launches:
+    sql: |
+      SELECT released_on AS date, title AS label, kind AS category
+      FROM releases
+      WHERE released_on BETWEEN '{{ filters.period.start }}' AND '{{ filters.period.end }}'
+    categories:
+      release: { color: "#111827", dash: solid }
+      rollout: { color: "#7C3AED", dash: dashed }
+```
+
+TSX: `<Annotation name="launches" sql="..." categories={{...}} />`.
+
 ### Vega-Lite charts
 
 Use `chart: vega-lite` with a `spec` object for advanced layered, faceted, concatenated, or transformed visualizations. DAC still owns the query and injects its result as the named `dac` dataset:

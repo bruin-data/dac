@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useWidgetQuery } from "../hooks/useWidgetQuery";
+import { ChartAnnotationsContext, useChartAnnotations } from "../hooks/useAnnotations";
 import { useWidgetCrossFilter, CrossFilterReadyContext, CrossFilterWidgetContext } from "../hooks/useCrossFilter";
 import type { Widget } from "../types/dashboard";
 import type { WidgetFrameProps } from "../types/template";
@@ -56,12 +57,15 @@ function DataWidgetInner({
 }) {
   const { queryFilters, resetEvents } = useWidgetCrossFilter(widgetId, filters);
   const { data, isLoading, isPlaceholderData } = useWidgetQuery(dashboardName, widgetId, queryFilters, true);
+  const annotations = useChartAnnotations(dashboardName, widget, queryFilters);
   return (
     <CrossFilterWidgetContext.Provider value={widgetId}>
       <CrossFilterReadyContext.Provider value={!isLoading && !isPlaceholderData && !data?.error}>
-        <div className="h-full" {...resetEvents}>
-          <WidgetFrame key={`${dashboardName}:${widgetId}`} widget={widget} data={data} isLoading={isLoading || isPlaceholderData} />
-        </div>
+        <ChartAnnotationsContext.Provider value={annotations}>
+          <div className="h-full" {...resetEvents}>
+            <WidgetFrame key={`${dashboardName}:${widgetId}`} widget={widget} data={data} isLoading={isLoading || isPlaceholderData} />
+          </div>
+        </ChartAnnotationsContext.Provider>
       </CrossFilterReadyContext.Provider>
     </CrossFilterWidgetContext.Provider>
   );

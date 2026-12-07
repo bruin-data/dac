@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -26,16 +27,17 @@ const (
 
 // Dashboard represents a complete dashboard definition loaded from YAML.
 type Dashboard struct {
-	Schema      string            `yaml:"schema,omitempty" json:"schema,omitempty"`
-	Name        string            `yaml:"name" json:"name"`
-	Description string            `yaml:"description,omitempty" json:"description,omitempty"`
-	Connection  string            `yaml:"connection,omitempty" json:"connection,omitempty"`
-	Model       string            `yaml:"model,omitempty" json:"model,omitempty"`
-	Models      map[string]string `yaml:"models,omitempty" json:"models,omitempty"`
-	Filters     []Filter          `yaml:"filters,omitempty" json:"filters,omitempty"`
-	Queries     map[string]Query  `yaml:"queries,omitempty" json:"queries,omitempty"`
-	Rows        []Row             `yaml:"rows" json:"rows"`
-	Notes       []Note            `yaml:"notes,omitempty" json:"notes,omitempty"`
+	Schema      string                `yaml:"schema,omitempty" json:"schema,omitempty"`
+	Name        string                `yaml:"name" json:"name"`
+	Description string                `yaml:"description,omitempty" json:"description,omitempty"`
+	Connection  string                `yaml:"connection,omitempty" json:"connection,omitempty"`
+	Model       string                `yaml:"model,omitempty" json:"model,omitempty"`
+	Models      map[string]string     `yaml:"models,omitempty" json:"models,omitempty"`
+	Filters     []Filter              `yaml:"filters,omitempty" json:"filters,omitempty"`
+	Queries     map[string]Query      `yaml:"queries,omitempty" json:"queries,omitempty"`
+	Rows        []Row                 `yaml:"rows" json:"rows"`
+	Notes       []Note                `yaml:"notes,omitempty" json:"notes,omitempty"`
+	Annotations map[string]Annotation `yaml:"annotations,omitempty" json:"annotations,omitempty"`
 
 	// FilePath is the source file path, not serialized to JSON for API consumers.
 	FilePath string `yaml:"-" json:"-"`
@@ -172,6 +174,77 @@ type NoteDimension struct {
 	Multiselect bool   `yaml:"multiselect,omitempty" json:"multiselect,omitempty"`
 }
 
+// Annotation is a source of marker lines on date-axis charts, one per result row.
+type Annotation struct {
+	SQL        string      `yaml:"sql,omitempty" json:"sql,omitempty"`
+	QueryRef   string      `yaml:"query,omitempty" json:"query,omitempty"`
+	Connection string      `yaml:"connection,omitempty" json:"connection,omitempty"`
+	Data       *WidgetData `yaml:"data,omitempty" json:"data,omitempty"`
+
+	// Result column names; default to date, label and category.
+	Date     string `yaml:"date,omitempty" json:"date,omitempty"`
+	Label    string `yaml:"label,omitempty" json:"label,omitempty"`
+	Category string `yaml:"category,omitempty" json:"category,omitempty"`
+
+	// Style for rows whose category has none of its own.
+	AnnotationStyle `yaml:",inline"`
+	Categories      map[string]AnnotationStyle `yaml:"categories,omitempty" json:"categories,omitempty"`
+}
+
+type AnnotationStyle struct {
+	Color string `yaml:"color,omitempty" json:"color,omitempty"`
+	Dash  string `yaml:"dash,omitempty" json:"dash,omitempty"`
+}
+
+// Annotation result columns, in the order the normalized result carries them.
+const (
+	AnnotationDate     = "date"
+	AnnotationLabel    = "label"
+	AnnotationCategory = "category"
+	AnnotationColor    = "color"
+	AnnotationDash     = "dash"
+)
+
+func (a *Annotation) Columns() (date, label, category string) {
+	return cmp.Or(a.Date, AnnotationDate), cmp.Or(a.Label, AnnotationLabel), cmp.Or(a.Category, AnnotationCategory)
+}
+
+func (a *Annotation) Style(category string) AnnotationStyle {
+	s := a.Categories[category]
+	return AnnotationStyle{Color: cmp.Or(s.Color, a.Color), Dash: cmp.Or(s.Dash, a.Dash)}
+}
+
+// ResolvedQuery returns empty SQL for inline data.
+func (a *Annotation) ResolvedQuery(d *Dashboard) (sql, connection string, err error) {
+	if a.Data != nil {
+		return "", "", nil
+	}
+	sql, connection, ok := d.resolveSQL(a.QueryRef, a.SQL, a.Connection)
+	if !ok {
+		return "", "", fmt.Errorf("query %q not found in queries map", a.QueryRef)
+	}
+	// Unlike a widget's, a source's connection also overrides its named query's.
+	return sql, cmp.Or(a.Connection, connection), nil
+}
+
+// resolveSQL prefers a named query over inline SQL; ok is false when the named query is missing.
+func (d *Dashboard) resolveSQL(queryRef, sql, connection string) (string, string, bool) {
+	if queryRef != "" {
+		q, ok := d.Queries[queryRef]
+		if !ok {
+			return "", "", false
+		}
+		sql, connection = q.SQL, q.Connection
+	}
+	return sql, cmp.Or(connection, d.Connection), true
+}
+
+var annotatedCharts = map[string]bool{"line": true, "bar": true, "area": true, "combo": true}
+
+func (w *Widget) AcceptsAnnotations() bool {
+	return w.Type == WidgetTypeChart && annotatedCharts[w.Chart] && (w.Horizontal == nil || !*w.Horizontal)
+}
+
 // Query represents a named query definition.
 type Query struct {
 	SQL        string                 `yaml:"sql,omitempty" json:"sql,omitempty"`
@@ -284,6 +357,9 @@ type Widget struct {
 
 	// Notes lists ids defined by the dashboard or this widget's semantic model.
 	Notes []string `yaml:"notes,omitempty" json:"notes,omitempty"`
+
+	// Unset means every dashboard annotation; an empty list means none.
+	Annotations []string `yaml:"annotations,omitempty" json:"annotations,omitempty"`
 
 	// Tabs holds the sub-views of a `type: tabs` container.
 	Tabs []Widget `yaml:"tabs,omitempty" json:"tabs,omitempty"`
@@ -713,23 +789,12 @@ func (w *Widget) ResolvedQuery(dashboard *Dashboard) (sql, connection string, er
 	}
 
 	switch {
-	case w.QueryRef != "":
-		q, ok := dashboard.Queries[w.QueryRef]
+	case w.QueryRef != "" || w.SQL != "":
+		sql, conn, ok := dashboard.resolveSQL(w.QueryRef, w.SQL, w.Connection)
 		if !ok {
 			return "", "", &QueryNotFoundError{Name: w.QueryRef, Widget: w.Name}
 		}
-		conn := q.Connection
-		if conn == "" {
-			conn = dashboard.Connection
-		}
-		return q.SQL, conn, nil
-
-	case w.SQL != "":
-		conn := w.Connection
-		if conn == "" {
-			conn = dashboard.Connection
-		}
-		return w.SQL, conn, nil
+		return sql, conn, nil
 
 	default:
 		if w.Type == WidgetTypeText || w.Type == WidgetTypeDivider {

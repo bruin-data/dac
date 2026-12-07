@@ -110,6 +110,9 @@ filters: []
 # Optional: named queries (reusable across widgets)
 queries: {}
 
+# Optional: event lines (releases, rollouts) drawn on every date-axis chart
+annotations: {}
+
 # Optional: declarative data source (enables metrics & dimensions)
 source:
   table: my_schema.my_table
@@ -539,6 +542,26 @@ Bare column names (`x: month`, `y: [revenue]`) are invalid — always wrap in `{
     revenue_last_year: { dash: dashed }                # dashed comparison line
   col: 8
 ```
+
+#### Annotations (event lines)
+
+Dashboard-level `annotations` draw one vertical line per query row on every date-axis `line`/`area`/vertical `bar`/`combo` chart, with the label in the hover tooltip. Define them once, not per widget. The query returns `date` and `label` columns, plus an optional `category` that picks the style. It receives the dashboard filters.
+
+```yaml
+annotations:
+  launches:
+    sql: |
+      SELECT released_on AS date, title AS label, kind AS category
+      FROM releases
+      WHERE released_on BETWEEN '{{ filters.period.start }}' AND '{{ filters.period.end }}'
+    # query: launches_q     # or a named SQL query; or inline `data: {columns, rows}`
+    # date / label / category: rename the expected columns
+    categories:
+      release: { color: "#111827", dash: solid }
+      rollout: { color: "#7C3AED", dash: dashed }
+```
+
+Per widget: `annotations: [launches]` picks sources, and `annotations: []` opts out. See `docs/dashboards/annotations.md`.
 
 #### Series by Category (color) / Stacked / Horizontal Bars
 
@@ -1177,6 +1200,7 @@ Every YAML widget type has a corresponding JSX tag. Props map directly to YAML f
 | `<Row>` | (row) | `height` |
 | `<Filter>` | (filter) | `name`, `type`, `default`, `multiple`, `options` |
 | `<Query>` | (named query) | `name`, `sql`, `file`, `connection` |
+| `<Annotation>` | (annotation source) | `name`, `sql`, `query`, `connection`, `date`, `label`, `category`, `color`, `dash`, `categories` |
 | `<Semantic>` | (semantic layer) | `source`, `metrics`, `dimensions` |
 | `<Metric>` | `metric` | `name`, `col`, `sql`, `query`, `value`, `metric` |
 | `<Chart>` | `chart` | `name`, `col`, `chart`, `sql`, `x`, `y`, `label`, `value`, `color`, `stacked`, `normalized`, `horizontal`, `showValues`, `colorScale`, `dimension`, `metrics`, `limit`, etc. |

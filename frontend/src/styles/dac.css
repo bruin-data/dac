@@ -238,6 +238,22 @@
   color: var(--dac-text-secondary);
   flex: 1;
 }
+.dac-tooltip-annotations {
+  border-bottom: 1px solid var(--dac-border);
+  margin-bottom: 3px;
+  padding-bottom: 3px;
+}
+.dac-tooltip-annotation {
+  width: 0;
+  height: 10px;
+  border-left: 2px solid var(--dac-text-muted);
+  flex-shrink: 0;
+  margin: 0 2px;
+}
+.dac-tooltip-category {
+  color: var(--dac-text-muted);
+  font-size: 11px;
+}
 .dac-tooltip-value {
   color: var(--dac-text-primary);
   font-weight: 600;

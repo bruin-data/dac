@@ -36,6 +36,21 @@ queries:
       GROUP BY 1
       ORDER BY 1
 
+annotations:
+  launches:
+    sql: |
+      SELECT * FROM (VALUES
+        (DATE '2024-05-06', 'Spring catalogue', 'launch'),
+        (DATE '2024-07-15', 'Free shipping test', 'experiment'),
+        (DATE '2025-03-10', 'New checkout', 'launch'),
+        (DATE '2025-05-19', 'Loyalty pilot', 'experiment')
+      ) AS t(date, label, category)
+      WHERE date >= '{{ filters.date_range.start }}'
+        AND date <= '{{ filters.date_range.end }}'
+    categories:
+      launch: { color: "#111827", dash: solid }
+      experiment: { color: "#7C3AED", dash: dashed }
+
 rows:
   # KPI row
   - widgets:

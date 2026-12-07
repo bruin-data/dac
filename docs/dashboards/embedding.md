@@ -46,7 +46,9 @@ const client: DataClient = {
 </QueryClientProvider>
 ```
 
-Widget ids are `r{row}-w{widget}`, zero-based positions in the dashboard's `rows`. A tab of a `type: tabs` widget is `r{row}-w{widget}::{tab name}`.
+Widget ids are `r{row}-w{widget}`, zero-based positions in the dashboard's `rows`. A tab of a `type: tabs` widget is `r{row}-w{widget}::{tab name}`. Charts with [annotations](/dashboards/annotations) also request `annotations:{name}` for each source they draw. The dac server returns those rows as `date`, `label`, `category`, `color` and `dash` columns.
+
+Annotations are shown by default. To add your own show/hide control, wrap the widgets in `AnnotationsVisibleContext.Provider` with `false` to hide them.
 
 ## Rendering a dashboard
 

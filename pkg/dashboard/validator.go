@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -123,6 +124,7 @@ func Validate(d *Dashboard) error {
 			}
 
 			errs = append(errs, validateWidgetNotes(prefix, &w, d, notes)...)
+			errs = append(errs, validateWidgetAnnotations(prefix, &w, d)...)
 
 			// A row's cols may exceed 12; widgets wrap onto the next line.
 			if w.Col < 0 || w.Col > 12 {
@@ -226,6 +228,7 @@ func Validate(d *Dashboard) error {
 			errs = append(errs, fmt.Sprintf("models %q: semantic model name is required", alias))
 		}
 	}
+	errs = append(errs, validateAnnotations(d)...)
 	for name, q := range d.Queries {
 		if !q.IsSemantic() {
 			continue
@@ -538,6 +541,7 @@ func validateWidgetTabs(prefix string, w *Widget, d *Dashboard, notes *noteLooku
 		errs = append(errs, validateWidgetContent(tabPrefix, &tab, d)...)
 		// Notes live on each tab and resolve against that tab's semantic model.
 		errs = append(errs, validateWidgetNotes(tabPrefix, &tab, d, notes)...)
+		errs = append(errs, validateWidgetAnnotations(tabPrefix, &tab, d)...)
 	}
 
 	return errs
@@ -776,6 +780,82 @@ func validateRefAnnotations(prefix string, w *Widget) []string {
 		}
 		if b.From == b.To {
 			errs = append(errs, fmt.Sprintf("%s: refBands[%d] from and to must differ", prefix, i))
+		}
+	}
+	return errs
+}
+
+func validateAnnotations(d *Dashboard) []string {
+	var errs []string
+	for _, name := range slices.Sorted(maps.Keys(d.Annotations)) {
+		a := d.Annotations[name]
+		prefix := fmt.Sprintf("annotation %q", name)
+		if strings.TrimSpace(name) == "" {
+			errs = append(errs, "annotation: name is required")
+		}
+		sources := 0
+		for _, set := range []bool{a.SQL != "", a.QueryRef != "", a.Data != nil} {
+			if set {
+				sources++
+			}
+		}
+		if sources != 1 {
+			errs = append(errs, fmt.Sprintf("%s: exactly one of sql, query, or data is required", prefix))
+		}
+		if q, ok := d.Queries[a.QueryRef]; a.QueryRef != "" && !ok {
+			errs = append(errs, fmt.Sprintf("%s: query %q not found in queries map", prefix, a.QueryRef))
+		} else if ok && (q.IsSemantic() || q.SQL == "") {
+			errs = append(errs, fmt.Sprintf("%s: query %q must be a SQL query", prefix, a.QueryRef))
+		}
+		if a.Data != nil {
+			errs = append(errs, validateInlineAnnotationData(prefix, &a)...)
+		}
+		errs = append(errs, validateAnnotationStyle(prefix, a.AnnotationStyle)...)
+		for _, category := range slices.Sorted(maps.Keys(a.Categories)) {
+			errs = append(errs, validateAnnotationStyle(fmt.Sprintf("%s category %q", prefix, category), a.Categories[category])...)
+		}
+	}
+	return errs
+}
+
+func validateInlineAnnotationData(prefix string, a *Annotation) []string {
+	date, label, _ := a.Columns()
+	var errs []string
+	for _, column := range []string{date, label} {
+		if !slices.ContainsFunc(a.Data.Columns, func(name string) bool { return strings.EqualFold(name, column) }) {
+			errs = append(errs, fmt.Sprintf("%s: data has no %q column", prefix, column))
+		}
+	}
+	for i, row := range a.Data.Rows {
+		if len(row) != len(a.Data.Columns) {
+			errs = append(errs, fmt.Sprintf("%s: data row %d has %d values, expected %d", prefix, i+1, len(row), len(a.Data.Columns)))
+		}
+	}
+	return errs
+}
+
+func validateAnnotationStyle(prefix string, s AnnotationStyle) []string {
+	var errs []string
+	if s.Color != "" && !isHexColor(s.Color) {
+		errs = append(errs, fmt.Sprintf("%s: color must be a hex colour like #7C3AED", prefix))
+	}
+	if s.Dash != "" && !validDashes[s.Dash] {
+		errs = append(errs, fmt.Sprintf("%s: dash must be solid, dotted, dashed, or long-dash", prefix))
+	}
+	return errs
+}
+
+func validateWidgetAnnotations(prefix string, w *Widget, d *Dashboard) []string {
+	if len(w.Annotations) == 0 {
+		return nil
+	}
+	var errs []string
+	if !w.AcceptsAnnotations() {
+		errs = append(errs, fmt.Sprintf("%s: annotations are only supported on line, area, vertical bar and combo charts", prefix))
+	}
+	for _, name := range w.Annotations {
+		if _, ok := d.Annotations[name]; !ok {
+			errs = append(errs, fmt.Sprintf("%s: annotation %q is not defined in the dashboard's annotations", prefix, name))
 		}
 	}
 	return errs

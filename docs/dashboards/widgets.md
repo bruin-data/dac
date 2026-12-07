@@ -278,6 +278,7 @@ Common chart fields:
 | `yMax` | string \| object | CI upper bound (see `yMin`) |
 | `refLines` | object[] | Reference guide lines: `[{ axis: x\|y, value, label?, color? }]` — dashed line (e.g. a 0 no-effect mark). line/area/bar/forest |
 | `refBands` | object[] | Shaded reference bands: `[{ axis: x\|y, from, to, label?, color? }]` — a translucent range (e.g. a ±MDE band). line/area/bar/forest |
+| `annotations` | string[] | Dashboard [annotation](/dashboards/annotations) sources drawn as event lines. Omit for all of them, `[]` for none. line/area/vertical bar/combo |
 | `spec` | object | Vega-Lite specification for `chart: vega-lite`. DAC data is injected as the named `dac` dataset |
 | `dimension` | string | Semantic dimension name |
 | `granularity` | string | Semantic time grain for `dimension` |

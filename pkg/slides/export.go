@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -76,6 +77,8 @@ func Export(ctx context.Context, cfg Config) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolving queries: %w", err)
 	}
+	// Slides don't draw annotation lines, so don't run their queries.
+	jobs = slices.DeleteFunc(jobs, func(j server.WidgetJob) bool { return strings.HasPrefix(j.ID, server.AnnotationJobID("")) })
 
 	widgetData := executeJobs(ctx, backend, jobs)
 
