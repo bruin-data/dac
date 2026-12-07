@@ -83,6 +83,31 @@ func TestValidateDashboardWithDatabaseDryRunsWidgetQueries(t *testing.T) {
 	}
 }
 
+func TestValidateDashboardWithDatabaseReportsAnnotationErrors(t *testing.T) {
+	d, err := dashboard.LoadDefinition([]byte(`name: Game
+connection: warehouse
+annotations:
+  releases:
+    sql: "SELECT '{{ 1 | nosuchfilter }}' AS date, 'x' AS label"
+rows:
+  - widgets:
+      - { name: DAU, type: chart, chart: line, sql: SELECT 1, x: { field: day }, y: { field: dau } }
+`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, err := validateDashboardWithDatabase(context.Background(), &dryRunRecordingBackend{}, d)
+	if err != nil {
+		t.Fatalf("database validation failed: %v", err)
+	}
+	if len(results) != 2 || results[0].err != nil {
+		t.Fatalf("unexpected results: %+v", results)
+	}
+	if results[1].label != "Annotation releases" || results[1].err == nil || !strings.Contains(results[1].err.Error(), "template error") {
+		t.Fatalf("annotation result = %+v, want its template error", results[1])
+	}
+}
+
 func TestDryRunQueryFallsBackToExplain(t *testing.T) {
 	backend := &executeOnlyRecordingBackend{}
 

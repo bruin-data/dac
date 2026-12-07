@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -157,7 +158,9 @@ func validateDashboardWithDatabase(ctx context.Context, backend query.Backend, d
 			label:      labelForWidgetJob(job, labels),
 			connection: job.Connection,
 		}
-		if err := dryRunQuery(ctx, backend, job.Connection, job.SQL); err != nil {
+		if job.Error != "" {
+			result.err = errors.New(job.Error)
+		} else if err := dryRunQuery(ctx, backend, job.Connection, job.SQL); err != nil {
 			result.err = err
 		}
 		results = append(results, result)
