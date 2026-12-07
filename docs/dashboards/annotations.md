@@ -37,7 +37,7 @@ If the query returns `(2026-11-13, "0.25.0 iOS", release)` and `(2026-11-10, "ex
 
 ## Where lines appear
 
-Every `annotations` source is drawn on every `line`, `area`, vertical `bar` and `combo` chart whose x values are dates. You define it once, not on each widget. A chart with a non-date x axis (countries, plans) draws nothing. x values count as dates when every one is a `YYYY-MM` or `YYYY-MM-DD` string or an ISO timestamp, the same rule the chart uses for date labels. Bare years and epoch numbers don't count.
+Every `annotations` source is drawn on every `line`, `area`, vertical `bar` and `combo` chart whose x values are dates. You define it once, not on each widget. A chart with a non-date x axis (countries, plans) draws nothing. x values count as dates when every one is a `YYYY-MM` or `YYYY-MM-DD` string or an ISO timestamp, the same rule the chart uses for date labels. Bare years and epoch numbers don't count. Time zones are ignored: `2026-11-13T00:00:00+01:00` and `2026-11-13 00:00:00 UTC` both land on 13 Nov, like the date `2026-11-13`.
 
 To choose sources for one chart, list them on the widget. To leave a chart out, use an empty list:
 

@@ -1409,7 +1409,8 @@ function ChartBody({ widget, data, press, titleOffset = 0 }: Props & { press: Re
   // If the old aggregates cannot represent this selection, wait for fresh data.
   const chartData = previewCrossFilterRows(sourceData, interactions);
   const xKey = axisField(widget.x);
-  const axis = xKey ? dateAxis(chartData.map((row) => row[xKey])) : undefined;
+  // Charts without annotation sources skip parsing their x values.
+  const axis = xKey && (annotations.length || failedAnnotations.length) ? dateAxis(chartData.map((row) => row[xKey])) : undefined;
   const placedAnnotations = axis ? placeAnnotations(axis, annotations) : NO_ANNOTATIONS;
   useReportAnnotations(placedAnnotations.size > 0);
   const shownAnnotations = annotationsVisible ? placedAnnotations : NO_ANNOTATIONS;

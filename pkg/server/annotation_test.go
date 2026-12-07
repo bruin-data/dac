@@ -136,3 +136,22 @@ func TestExecuteWidgetQuery_InlineAnnotationData(t *testing.T) {
 		t.Fatalf("inline annotations ran %d queries", len(backend.calls))
 	}
 }
+
+// A broken annotation source fails only its own job; widget queries still run.
+func TestResolveWidgetJobs_BrokenAnnotationFailsOnlyItsJob(t *testing.T) {
+	d := loadAnnotated(t)
+	a := d.Annotations["releases"]
+	a.SQL = "SELECT '{{ filters.period.start | nosuchfilter }}'"
+	d.Annotations["releases"] = a
+	jobs, err := ResolveWidgetJobs(d, d.DefaultFilters())
+	if err != nil {
+		t.Fatalf("ResolveWidgetJobs failed the whole dashboard: %v", err)
+	}
+	if len(jobs) != 3 || jobs[0].Error != "" || jobs[1].Error != "" {
+		t.Fatalf("widget jobs = %+v", jobs)
+	}
+	wr := ExecuteWidgetQuery(context.Background(), &mockBackend{}, jobs[2])
+	if !strings.Contains(wr.Error, `annotation "releases": template error`) {
+		t.Fatalf("annotation result error = %q", wr.Error)
+	}
+}

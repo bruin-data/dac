@@ -153,7 +153,7 @@ export interface Widget {
   yMax?: string | Record<string, string>;
   refLines?: RefLine[];  // reference guide lines (axis + value + optional label)
   refBands?: RefBand[];  // shaded reference bands (axis + from/to + optional label)
-  annotations?: string[]; // unset = every dashboard annotation, [] = none
+  annotations?: string[]; // sources to draw; the dac server fills in the defaults, so unset draws none
   open?: string;       // candlestick: open column
   high?: string;       // candlestick: high column
   low?: string;        // candlestick: low column

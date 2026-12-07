@@ -35,6 +35,9 @@ type WidgetJob struct {
 	ColumnRenames map[string]string
 	Series        []SeriesJob
 	Annotation    *dashboard.Annotation
+	// Error is returned as the job's result instead of running it, so one
+	// broken annotation source fails only the charts that draw it.
+	Error string
 }
 
 // SeriesJob is model sparkline columns sharing one x; empty SQL means merged.
@@ -322,11 +325,7 @@ func ResolveWidgetJobs(d *dashboard.Dashboard, filters map[string]any, backends 
 
 	// Only sources some chart draws run; one job serves every chart that uses it.
 	for _, name := range slices.Sorted(maps.Keys(annotations)) {
-		job, err := resolveAnnotationJob(d, filters, name, connectionType)
-		if err != nil {
-			return nil, err
-		}
-		jobs = append(jobs, job)
+		jobs = append(jobs, resolveAnnotationJob(d, filters, name, connectionType))
 	}
 
 	return jobs, nil
@@ -345,29 +344,33 @@ func AnnotationJobLabels(d *dashboard.Dashboard) map[string]string {
 	return labels
 }
 
-func resolveAnnotationJob(d *dashboard.Dashboard, filters map[string]any, name string, connectionType func(string) (string, error)) (WidgetJob, error) {
+func resolveAnnotationJob(d *dashboard.Dashboard, filters map[string]any, name string, connectionType func(string) (string, error)) WidgetJob {
+	job := WidgetJob{ID: AnnotationJobID(name)}
 	a, ok := d.Annotations[name]
 	if !ok {
-		return WidgetJob{}, fmt.Errorf("annotation %q is not defined", name)
+		job.Error = fmt.Sprintf("annotation %q is not defined", name)
+		return job
 	}
-	job := WidgetJob{ID: AnnotationJobID(name), Annotation: &a, InlineData: a.Data}
+	job.Annotation, job.InlineData = &a, a.Data
 	if a.Data != nil {
-		return job, nil
+		return job
 	}
 	sql, conn, err := a.ResolvedQuery(d)
 	if err != nil {
-		return WidgetJob{}, fmt.Errorf("annotation %q: %w", name, err)
+		job.Error = fmt.Sprintf("annotation %q: %v", name, err)
+		return job
 	}
 	dialect, err := connectionType(conn)
 	if err != nil {
-		return WidgetJob{}, err
+		job.Error = err.Error()
+		return job
 	}
-	job.SQL, err = tmpl.RenderSQL(sql, filters, dialect)
-	if err != nil {
-		return WidgetJob{}, fmt.Errorf("annotation %q: template error: %w", name, err)
+	if job.SQL, err = tmpl.RenderSQL(sql, filters, dialect); err != nil {
+		job.Error = fmt.Sprintf("annotation %q: template error: %v", name, err)
+		return job
 	}
 	job.Connection = conn
-	return job, nil
+	return job
 }
 
 // Styles are resolved here so clients only draw.
@@ -476,6 +479,9 @@ func resolveWidgetJob(d *dashboard.Dashboard, filters map[string]any, id string,
 // ExecuteWidgetQuery runs a single widget SQL query against the given backend.
 // Widgets carrying inline static data are returned directly without a backend call.
 func ExecuteWidgetQuery(ctx context.Context, backend query.Backend, j WidgetJob) *WidgetQueryResult {
+	if j.Error != "" {
+		return &WidgetQueryResult{Error: j.Error}
+	}
 	if j.Annotation != nil {
 		a := j.Annotation
 		j.Annotation = nil
