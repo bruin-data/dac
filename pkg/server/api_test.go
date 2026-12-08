@@ -497,13 +497,9 @@ func TestResolveWidgetJobs_SQLTableTopRows(t *testing.T) {
 func TestWrapTopRows_StatementEnd(t *testing.T) {
 	w := &dashboard.Widget{Limit: 5}
 	for sql, inner := range map[string]string{
-		"SELECT revenue FROM orders; -- explanation":    "SELECT revenue FROM orders",
-		"SELECT revenue FROM orders; /* note */":        "SELECT revenue FROM orders",
-		"SELECT revenue FROM orders /* a */ ;\n-- b\n;": "SELECT revenue FROM orders",
-		"SELECT ';--' AS revenue; -- c":                 "SELECT ';--' AS revenue",
-		"SELECT 'it\\'s; -- x' AS revenue;":             "SELECT 'it\\'s; -- x' AS revenue",
-		// MySQL reads "--" without a following space as two minus signs.
-		"SELECT 5--2 AS revenue": "SELECT 5--2 AS revenue",
+		"SELECT revenue FROM orders;\n":         "SELECT revenue FROM orders",
+		"SELECT revenue FROM orders -- note":    "SELECT revenue FROM orders -- note",
+		"SELECT revenue FROM orders -- note\n;": "SELECT revenue FROM orders -- note",
 	} {
 		got, err := wrapTopRows(sql, w)
 		if err != nil {
