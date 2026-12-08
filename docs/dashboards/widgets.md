@@ -409,6 +409,22 @@ Semantic example:
 
 Tables can mix semantic dimensions and metrics with explicit `columns` metadata for display labels and formatting.
 
+### Top rows
+
+A SQL table can show only its top rows with `sort` and `limit`, without editing its SQL:
+
+```yaml
+- name: Top Customers
+  type: table
+  sql: SELECT customer, SUM(amount) AS revenue FROM orders GROUP BY customer
+  sort:
+    - name: revenue
+      direction: desc
+  limit: 200
+```
+
+The table shows the first 200 rows by `revenue`, highest first, after filters apply. `name` must be a column the SQL returns, using only letters, digits, and underscores. SQL Server connections are not supported.
+
 ### Scrolling
 
 Table rows scroll inside the widget (up to 400px by default) and a footer shows

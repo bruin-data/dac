@@ -1663,3 +1663,23 @@ func TestFilterMetricFormatRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveWidgetSemanticJob_SQLWidgetSort(t *testing.T) {
+	d, err := LoadFile("../../testdata/project/dashboards/semantic-sales.yml")
+	assertNoErr(t, err)
+	sort := []SemanticSort{{Name: "revenue", Direction: "desc"}}
+
+	// Sort alone orders a SQL widget's own query, even with a dashboard model.
+	_, handled, err := d.ResolveWidgetSemanticJob(&Widget{Name: "Top", Type: "table", SQL: "select 1 as revenue", Sort: sort, Limit: 5})
+	assertNoErr(t, err)
+	if handled {
+		t.Fatal("a SQL widget with only sort should stay on the SQL path")
+	}
+
+	// Other semantic fields still make it semantic, as before.
+	_, handled, err = d.ResolveWidgetSemanticJob(&Widget{Name: "Rev", Type: "table", SQL: "select 1", MetricRefs: []string{"revenue"}, Sort: sort})
+	assertNoErr(t, err)
+	if !handled {
+		t.Fatal("a widget with metrics should stay semantic")
+	}
+}

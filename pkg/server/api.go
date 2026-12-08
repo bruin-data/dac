@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -473,7 +474,42 @@ func resolveWidgetJob(d *dashboard.Dashboard, filters map[string]any, id string,
 	if err != nil {
 		return nil, fmt.Errorf("template error: %w", err)
 	}
+	if sql, err = wrapTopRows(sql, widget); err != nil {
+		return nil, err
+	}
 	return &WidgetJob{ID: id, SQL: sql, Connection: conn}, nil
+}
+
+// plainColumn matches the only sort names wrapTopRows accepts: unquoted, so they
+// read the same in every dialect and cannot carry SQL.
+var plainColumn = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// wrapTopRows applies a SQL widget's sort and limit inside its query.
+func wrapTopRows(sql string, w *dashboard.Widget) (string, error) {
+	if len(w.Sort) == 0 && w.Limit <= 0 {
+		return sql, nil
+	}
+	var order []string
+	for _, s := range w.Sort {
+		if !plainColumn.MatchString(s.Name) {
+			return "", fmt.Errorf("widget %q: sort column %q must contain only letters, digits, and underscores", w.Name, s.Name)
+		}
+		dir := "ASC"
+		if strings.EqualFold(s.Direction, "desc") {
+			dir = "DESC"
+		}
+		order = append(order, s.Name+" "+dir)
+	}
+	// Trimmed like the semantic engine's source.query; the newline keeps a
+	// trailing comment from hiding the ")".
+	out := "SELECT * FROM (\n" + strings.TrimRight(strings.TrimSpace(sql), "; \t\r\n") + "\n) AS dac_top"
+	if len(order) > 0 {
+		out += " ORDER BY " + strings.Join(order, ", ")
+	}
+	if w.Limit > 0 {
+		out += fmt.Sprintf(" LIMIT %d", w.Limit)
+	}
+	return out, nil
 }
 
 // ExecuteWidgetQuery runs a single widget SQL query against the given backend.
