@@ -422,7 +422,7 @@ A SQL table can show only its top rows with `sort` and `limit`, without editing 
   limit: 200
 ```
 
-dac runs the SQL as a subquery, `SELECT * FROM (<sql>) ORDER BY revenue DESC LIMIT 200`, so the warehouse returns only those rows after filters apply. A sort `name` must be a result column made of letters, digits, and underscores. Connections without `LIMIT`, such as SQL Server, are not supported, and the SQL must not end with a `;` followed by a comment. On semantic tables, `sort` and `limit` go to the semantic engine as before.
+The table shows the first 200 rows by `revenue`, highest first, after filters apply. `name` must be a column the SQL returns, using only letters, digits, and underscores. SQL Server connections are not supported.
 
 ### Scrolling
 
