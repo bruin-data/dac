@@ -402,8 +402,8 @@ func wrapTopRows(sql string, w *dashboard.Widget) (string, error) {
 		}
 		order = append(order, s.Name+" "+dir)
 	}
-	// Newlines keep a trailing "--" comment from hiding the closing parenthesis.
-	out := "SELECT * FROM (\n" + strings.TrimRight(strings.TrimSpace(sql), "; \t\r\n") + "\n) AS dac_top"
+	// The newline keeps a comment the scan left in place from hiding the ")".
+	out := "SELECT * FROM (\n" + trimStatementEnd(sql) + "\n) AS dac_top"
 	if len(order) > 0 {
 		out += " ORDER BY " + strings.Join(order, ", ")
 	}
@@ -411,6 +411,48 @@ func wrapTopRows(sql string, w *dashboard.Widget) (string, error) {
 		out += fmt.Sprintf(" LIMIT %d", w.Limit)
 	}
 	return out, nil
+}
+
+// trimStatementEnd drops trailing whitespace, semicolons, and comments, in any
+// order, so the statement can sit inside a subquery. Quoted strings and
+// identifiers are skipped so a ";" or "--" inside them is kept. When unsure it
+// keeps text rather than cutting code: "--" is a comment only before
+// whitespace (MySQL reads "5--2" as arithmetic), and a backslash escapes in
+// every quote style.
+func trimStatementEnd(sql string) string {
+	end := 0 // just past the last code character
+	for i := 0; i < len(sql); {
+		switch c := sql[i]; {
+		case strings.HasPrefix(sql[i:], "--") && (i+2 == len(sql) || strings.IndexByte(" \t\r\n", sql[i+2]) >= 0):
+			if j := strings.IndexByte(sql[i:], '\n'); j >= 0 {
+				i += j
+			} else {
+				i = len(sql)
+			}
+		case strings.HasPrefix(sql[i:], "/*"):
+			if j := strings.Index(sql[i+2:], "*/"); j >= 0 {
+				i += j + 4
+			} else {
+				i = len(sql)
+			}
+		case c == '\'' || c == '"' || c == '`':
+			j := i + 1
+			for j < len(sql) && sql[j] != c {
+				if sql[j] == '\\' {
+					j++
+				}
+				j++
+			}
+			i = min(j+1, len(sql))
+			end = i
+		case c == ';' || c == ' ' || c == '\t' || c == '\r' || c == '\n':
+			i++
+		default:
+			i++
+			end = i
+		}
+	}
+	return sql[:end]
 }
 
 // ExecuteWidgetQuery runs a single widget SQL query against the given backend.

@@ -471,7 +471,7 @@ func TestResolveWidgetJobs_SQLTableTopRows(t *testing.T) {
 			Widgets: []dashboard.Widget{{
 				Name:  "Top customers",
 				Type:  "table",
-				SQL:   "SELECT customer, revenue FROM orders -- all orders\n;",
+				SQL:   "SELECT customer, revenue FROM orders",
 				Sort:  []dashboard.SemanticSort{{Name: "revenue", Direction: "desc"}},
 				Limit: 200,
 			}},
@@ -485,11 +485,30 @@ func TestResolveWidgetJobs_SQLTableTopRows(t *testing.T) {
 	if len(jobs) != 1 {
 		t.Fatalf("expected 1 job, got %d", len(jobs))
 	}
-	assertEqual(t, jobs[0].SQL, "SELECT * FROM (\nSELECT customer, revenue FROM orders -- all orders\n) AS dac_top ORDER BY revenue DESC LIMIT 200")
+	assertEqual(t, jobs[0].SQL, "SELECT * FROM (\nSELECT customer, revenue FROM orders\n) AS dac_top ORDER BY revenue DESC LIMIT 200")
 
 	// A sort name that is not a plain identifier is rejected, never put into SQL.
 	d.Rows[0].Widgets[0].Sort[0].Name = `revenue"; DROP TABLE orders --`
 	if _, err := ResolveWidgetJobs(d, nil); err == nil {
 		t.Fatal("expected an error for an unsafe sort column")
+	}
+}
+
+func TestWrapTopRows_StatementEnd(t *testing.T) {
+	w := &dashboard.Widget{Limit: 5}
+	for sql, inner := range map[string]string{
+		"SELECT revenue FROM orders; -- explanation":    "SELECT revenue FROM orders",
+		"SELECT revenue FROM orders; /* note */":        "SELECT revenue FROM orders",
+		"SELECT revenue FROM orders /* a */ ;\n-- b\n;": "SELECT revenue FROM orders",
+		"SELECT ';--' AS revenue; -- c":                 "SELECT ';--' AS revenue",
+		"SELECT 'it\\'s; -- x' AS revenue;":             "SELECT 'it\\'s; -- x' AS revenue",
+		// MySQL reads "--" without a following space as two minus signs.
+		"SELECT 5--2 AS revenue": "SELECT 5--2 AS revenue",
+	} {
+		got, err := wrapTopRows(sql, w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertEqual(t, got, "SELECT * FROM (\n"+inner+"\n) AS dac_top LIMIT 5")
 	}
 }
