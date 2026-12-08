@@ -460,3 +460,36 @@ func TestResolveWidgetJobs_TabFiltersRendered(t *testing.T) {
 		assertNotContains(t, j.SQL, "{{")
 	}
 }
+
+func TestResolveWidgetJobs_SQLTableTopRows(t *testing.T) {
+	// The dashboard model must not pull a SQL table with sort onto the semantic path.
+	d := &dashboard.Dashboard{
+		Name:       "test",
+		Connection: "conn",
+		Model:      "sales",
+		Rows: []dashboard.Row{{
+			Widgets: []dashboard.Widget{{
+				Name:  "Top customers",
+				Type:  "table",
+				SQL:   "SELECT customer, revenue FROM orders -- all orders\n;",
+				Sort:  []dashboard.SemanticSort{{Name: "revenue", Direction: "desc"}},
+				Limit: 200,
+			}},
+		}},
+	}
+
+	jobs, err := ResolveWidgetJobs(d, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 {
+		t.Fatalf("expected 1 job, got %d", len(jobs))
+	}
+	assertEqual(t, jobs[0].SQL, "SELECT * FROM (\nSELECT customer, revenue FROM orders -- all orders\n) AS dac_top ORDER BY revenue DESC LIMIT 200")
+
+	// A sort name that is not a plain identifier is rejected, never put into SQL.
+	d.Rows[0].Widgets[0].Sort[0].Name = `revenue"; DROP TABLE orders --`
+	if _, err := ResolveWidgetJobs(d, nil); err == nil {
+		t.Fatal("expected an error for an unsafe sort column")
+	}
+}

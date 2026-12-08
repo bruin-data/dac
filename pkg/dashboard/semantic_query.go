@@ -50,7 +50,9 @@ func (d *Dashboard) ResolveWidgetSemanticJob(w *Widget) (*SemanticJob, bool, err
 		}, true, nil
 	}
 
-	hasModelContext := w.Model != "" || d.Model != ""
+	// Inline SQL wins over semantic fields, so a SQL table's sort and limit
+	// apply to its own query rather than routing it to the dashboard model.
+	hasModelContext := w.SQL == "" && (w.Model != "" || d.Model != "")
 	usesDirectSemantic := hasModelContext && (w.MetricRef != "" ||
 		len(w.Dimensions) > 0 || w.Dimension != "" || w.Granularity != "" ||
 		len(w.MetricRefs) > 0 || len(w.Filters) > 0 || len(w.Segments) > 0 || len(w.Sort) > 0)
