@@ -1683,3 +1683,23 @@ func TestResolveWidgetSemanticJob_SQLWidgetSort(t *testing.T) {
 		t.Fatal("a widget with metrics should stay semantic")
 	}
 }
+
+func TestResolveWidgetSemanticJob_NamedQueryTopRows(t *testing.T) {
+	d, err := LoadFile("../../testdata/project/dashboards/semantic-sales.yml")
+	assertNoErr(t, err)
+
+	// The table's own sort and limit replace the named query's (revenue desc, 5).
+	job, handled, err := d.ResolveWidgetSemanticJob(&Widget{Name: "Top", Type: "table", QueryRef: "completed_by_country",
+		Sort: []SemanticSort{{Name: "country", Direction: "asc"}}, Limit: 2})
+	assertNoErr(t, err)
+	if !handled || len(job.Query.Sort) != 1 || job.Query.Sort[0].Name != "country" || job.Query.Sort[0].Direction != "asc" || job.Query.Limit != 2 {
+		t.Fatalf("expected the table's sort and limit, got %+v", job)
+	}
+
+	// A table without its own keeps the named query's.
+	job, _, err = d.ResolveWidgetSemanticJob(&Widget{Name: "All", Type: "table", QueryRef: "completed_by_country"})
+	assertNoErr(t, err)
+	if len(job.Query.Sort) != 1 || job.Query.Sort[0].Name != "revenue" || job.Query.Limit != 5 {
+		t.Fatalf("expected the named query's sort and limit, got %+v", job.Query)
+	}
+}

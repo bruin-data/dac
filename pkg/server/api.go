@@ -498,7 +498,8 @@ func wrapTopRows(sql string, w *dashboard.Widget) (string, error) {
 		if strings.EqualFold(s.Direction, "desc") {
 			dir = "DESC"
 		}
-		order = append(order, s.Name+" "+dir)
+		// NULLs last in both directions: dialects disagree on where they go by default.
+		order = append(order, s.Name+" IS NULL, "+s.Name+" "+dir)
 	}
 	// Trimmed like the semantic engine's source.query; the newline keeps a
 	// trailing comment from hiding the ")".

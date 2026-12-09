@@ -485,7 +485,7 @@ func TestResolveWidgetJobs_SQLTableTopRows(t *testing.T) {
 	if len(jobs) != 1 {
 		t.Fatalf("expected 1 job, got %d", len(jobs))
 	}
-	assertEqual(t, jobs[0].SQL, "SELECT * FROM (\nSELECT customer, revenue FROM orders\n) AS dac_top ORDER BY revenue DESC LIMIT 200")
+	assertEqual(t, jobs[0].SQL, "SELECT * FROM (\nSELECT customer, revenue FROM orders\n) AS dac_top ORDER BY revenue IS NULL, revenue DESC LIMIT 200")
 
 	// A sort name that is not a plain identifier is rejected, never put into SQL.
 	d.Rows[0].Widgets[0].Sort[0].Name = `revenue"; DROP TABLE orders --`

@@ -40,11 +40,19 @@ func (d *Dashboard) ResolveWidgetSemanticJob(w *Widget) (*SemanticJob, bool, err
 		if conn == "" {
 			conn = d.Connection
 		}
+		// A table's own top rows (sort, limit) win over the named query's, for that table only.
+		query := semanticQueryFromNamedQuery(q)
+		if len(w.Sort) > 0 {
+			query.Sort = toSemanticSorts(w.Sort)
+		}
+		if w.Limit > 0 {
+			query.Limit = w.Limit
+		}
 		return &SemanticJob{
 			Model:      model,
 			ModelName:  modelName,
 			Connection: conn,
-			Query:      semanticQueryFromNamedQuery(q),
+			Query:      query,
 			Models:     d.semanticModels,
 			Breakdowns: d.breakdowns(),
 		}, true, nil
