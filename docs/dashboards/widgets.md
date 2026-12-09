@@ -423,7 +423,7 @@ A SQL table can show only its top rows with `sort` and `limit`, without editing 
   limit: 200
 ```
 
-The table shows the first 200 rows by `revenue`, highest first, after filters apply. `name` must be a column the SQL returns, using only letters, digits, and underscores. Empty values sort last in both directions. SQL Server connections are not supported.
+The table shows the first 200 rows by `revenue`, highest first, after filters apply. `name` must be a column the SQL returns, using only letters, digits, and underscores. NULL values sort last in both directions. SQL Server connections are not supported.
 
 A table that uses a named query (`query: name`) can set its own `sort` and `limit` too. They replace the named query's for that table only, and a table that sets neither keeps the named query's.
 
