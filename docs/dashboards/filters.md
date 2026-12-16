@@ -4,7 +4,7 @@ Filters add interactive controls to dashboards. Users can change filter values i
 
 ## Filter Types
 
-DAC supports five filter types:
+DAC supports seven filter types:
 
 ### Select
 
@@ -186,6 +186,69 @@ rows:
 
 ::: v-pre
 The `{{ filters.breakdown }}` entry in `dimensions` (and `sort`) becomes the selected option's dimensions, in order; fixed dimensions can sit next to it, and a repeated dimension is grouped once. Result columns keep the real dimension names, so notes and cross-filters see `region` and `channel`, not `breakdown`. In charts, `x` takes the option's first dimension; on bar, line and area charts with a single `y` field and no `color` or `y2`, `color` takes its second. `dac validate` checks every option against each widget's model; a value that is not an option label returns HTTP 400. Breakdowns work only for semantic widgets, not SQL queries. In table `columns`, a `name: "{{ filters.breakdown }}"` entry becomes one column per selected dimension. Columns written for an option's dimensions (`name: region`, `label: Bölge`) keep their own label and format and show only while that dimension is selected. For cross-filtering, add one mapping per dimension (`field: region`, `field: channel`); a mapping fires only while its column is in the result.
+:::
+
+An option can also list `metrics` that widgets show while it is selected, for metrics that only make sense in some groupings. For example, weekly DAU is a daily average, not a sum:
+
+```yaml
+filters:
+  - name: breakdown
+    type: breakdown
+    default: Day
+    options:
+      - label: Day
+        dimensions: [day]
+        metrics: [dau_total]
+      - label: Week
+        dimensions: [day:week]
+        metrics: [avg_dau]
+
+rows:
+  - widgets:
+      - name: DAU
+        type: chart
+        chart: line
+        dimensions:
+          - name: "{{ filters.breakdown }}"
+        metrics: ["{{ filters.breakdown }}"]
+```
+
+::: v-pre
+In `metrics` and `y.field`, `{{ filters.breakdown }}` becomes the selected option's metrics, and a table column `name: "{{ filters.breakdown }}"` becomes one column per selected dimension and metric.
+:::
+
+### Metrics
+
+A dropdown that picks which metrics [semantic](/dashboards/semantic-layer) widgets show. Each option has a `label` and the model `metrics` it shows. `default` is required.
+
+```yaml
+filters:
+  - name: show_predictions
+    type: metrics
+    default: "No"
+    options:
+      - label: "No"
+        metrics: [roas_d7_observed]
+      - label: "Yes"
+        metrics: [roas_d7_actual, roas_d7_predicted]
+
+rows:
+  - widgets:
+      - name: ROAS D7
+        type: chart
+        chart: line
+        dimensions: [day]
+        metrics: ["{{ filters.show_predictions }}"]
+        x:
+          field: day
+        y:
+          field: "{{ filters.show_predictions }}"
+        series:
+          roas_d7_predicted: { dash: dashed }
+```
+
+::: v-pre
+The `{{ filters.show_predictions }}` entry in `metrics` and `y.field` becomes the selected option's metrics, in order; fixed metrics can sit next to it, and a repeated metric is selected once. In table `columns`, a `name: "{{ filters.show_predictions }}"` entry becomes one column per selected metric, and columns written for an option's metrics show only while that metric is selected. `dac validate` checks every option against each widget's model; a value that is not an option label returns HTTP 400. Metrics filters work only for semantic widgets, and cross-filters never target them.
 :::
 
 ## Filter Widths

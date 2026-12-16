@@ -159,21 +159,30 @@ func Validate(d *Dashboard) error {
 		if f.Type == "" {
 			errs = append(errs, fmt.Sprintf("%s: type is required", prefix))
 		}
-		validTypes := map[string]bool{"date": true, "date-range": true, "number": true, "select": true, "text": true, "breakdown": true}
+		validTypes := map[string]bool{"date": true, "date-range": true, "number": true, "select": true, "text": true, "breakdown": true, "metrics": true}
 		if f.Type != "" && !validTypes[f.Type] {
 			errs = append(errs, fmt.Sprintf("%s: unknown filter type %q", prefix, f.Type))
 		}
-		if (f.Type == "breakdown") != (f.Options != nil && len(f.Options.Breakdown) > 0) || (f.Type == "breakdown" && f.Multiple) {
-			errs = append(errs, fmt.Sprintf("%s: breakdown filters need a single-value options list of {label, dimensions}, and only they take one", prefix))
-		} else if f.Type == "breakdown" {
+		optionList := f.Type == "breakdown" || f.Type == "metrics"
+		if optionList != (f.Options != nil && len(f.Options.Breakdown) > 0) || (optionList && f.Multiple) {
+			errs = append(errs, fmt.Sprintf("%s: breakdown and metrics filters need a single-value options list of {label, dimensions, metrics}, and only they take one", prefix))
+		} else if optionList {
 			labels, bad := map[string]bool{}, false
 			for _, option := range f.Options.Breakdown {
-				if bad = option.Label == "" || labels[option.Label] || len(option.Dimensions) == 0; bad {
+				// A breakdown option groups by at least one dimension and may add metrics;
+				// a metrics option only picks metrics.
+				shape := len(option.Dimensions) > 0
+				if f.Type == "metrics" {
+					shape = len(option.Dimensions) == 0 && len(option.Metrics) > 0
+				}
+				if bad = option.Label == "" || labels[option.Label] || !shape; bad {
 					break
 				}
 				labels[option.Label] = true
 			}
-			if bad {
+			if bad && f.Type == "metrics" {
+				errs = append(errs, fmt.Sprintf("%s: each metrics option needs a unique label and at least one metric, and no dimensions", prefix))
+			} else if bad {
 				errs = append(errs, fmt.Sprintf("%s: each breakdown option needs a unique label and at least one dimension", prefix))
 			} else if label, _ := f.Default.(string); !labels[label] {
 				errs = append(errs, fmt.Sprintf("%s: default is required and must be one of the option labels", prefix))
@@ -1137,29 +1146,29 @@ func validateSemanticJob(job *SemanticJob) error {
 	if err != nil {
 		return err
 	}
-	// Check every option of each referenced breakdown; other references drop out.
-	type selection struct{ filter, label string }
-	selections := []selection{{}}
-	for _, dim := range job.Query.Dimensions {
-		if name, ok := job.breakdownRefName(dim.Name); ok {
-			for _, option := range job.Breakdowns[name] {
-				selections = append(selections, selection{name, option.Label})
-			}
-		}
-	}
-	for _, s := range selections {
-		query, err := job.ExpandQuery(job.Query, map[string]any{s.filter: s.label})
+	// Check every option of each referenced breakdown or metrics filter.
+	for _, values := range job.optionSelections() {
+		query, err := job.ExpandQuery(job.Query, values)
 		if err != nil {
 			return err
 		}
 		if _, err = engine.GenerateSQL(&query); err != nil {
-			if s.filter != "" {
-				return fmt.Errorf("breakdown %q option %q: %w", s.filter, s.label, err)
-			}
-			return err
+			return selectionError(values, err)
 		}
 	}
 	return nil
+}
+
+// selectionError names the filter options that produced err.
+func selectionError(values map[string]any, err error) error {
+	if len(values) == 0 {
+		return err
+	}
+	var options []string
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		options = append(options, fmt.Sprintf("%s=%q", name, values[name]))
+	}
+	return fmt.Errorf("filter options %s: %w", strings.Join(options, ", "), err)
 }
 
 var validFormatOps = map[string]bool{
@@ -1464,7 +1473,7 @@ func (w *Widget) ValidateSparklineSeries(d *Dashboard) error {
 	// returned reports whether the table query may return a column, such as a metric that already builds an array.
 	returned := func(name string) bool {
 		return len(dims) < len(job.Query.Dimensions) ||
-			slices.ContainsFunc(job.Query.Metrics, func(m string) bool { return strings.EqualFold(m, name) }) ||
+			slices.ContainsFunc(job.Query.Metrics, func(m string) bool { return strings.EqualFold(m, name) || strings.Contains(m, "{{") }) ||
 			slices.ContainsFunc(dims, func(d sem.DimensionRef) bool {
 				return strings.EqualFold(d.Name, name) || strings.HasSuffix(strings.ToLower(d.Name), "."+strings.ToLower(name))
 			})
@@ -1553,6 +1562,14 @@ func (w *Widget) ValidateGrandTotal(d *Dashboard) error {
 	if err != nil {
 		return err
 	}
-	_, err = engine.GenerateGrandTotalSQL(&sem.Query{Metrics: job.Query.Metrics})
-	return err
+	for _, values := range job.optionSelections() {
+		metrics, err := job.expandMetrics(job.Query.Metrics, values)
+		if err != nil {
+			return err
+		}
+		if _, err = engine.GenerateGrandTotalSQL(&sem.Query{Metrics: metrics}); err != nil {
+			return selectionError(values, err)
+		}
+	}
+	return nil
 }

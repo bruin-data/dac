@@ -38,7 +38,7 @@ export interface AnnotationSource {
 export interface Filter {
   col?: number;
   name: string;
-  type: "date" | "date-range" | "number" | "select" | "text" | "breakdown";
+  type: "date" | "date-range" | "number" | "select" | "text" | "breakdown" | "metrics";
   multiple?: boolean;
   tab?: string; // scope to a row tab; shown only on that tab. Omit for the global bar
   default?: unknown;
@@ -51,7 +51,7 @@ export interface Filter {
     metric?: string | { field: string; format?: DisplayFormat };
     metric_values?: Record<string, string | number | boolean | null>;
     metric_format?: FilterMetricFormat;
-    breakdown?: { label: string; dimensions: string[] }[]; // "name" or "name:granularity"
+    breakdown?: { label: string; dimensions?: string[]; metrics?: string[] }[]; // dimensions: "name" or "name:granularity"
     // Client-only state for query-driven select controls.
     isLoading?: boolean;
     error?: string;

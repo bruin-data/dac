@@ -74,7 +74,7 @@
           "minLength": 1
         },
         "type": {
-          "enum": ["select", "date-range", "date", "number", "text", "breakdown"]
+          "enum": ["select", "date-range", "date", "number", "text", "breakdown", "metrics"]
         },
         "col": {
           "type": "integer",
@@ -90,7 +90,7 @@
         },
         "default": true,
         "options": {
-          "anyOf": [{ "$ref": "#/$defs/filterOptions" }, { "$ref": "#/$defs/breakdownOptions" }]
+          "anyOf": [{ "$ref": "#/$defs/filterOptions" }, { "$ref": "#/$defs/breakdownOptions" }, { "$ref": "#/$defs/metricsOptions" }]
         }
       },
       "patternProperties": {
@@ -108,7 +108,17 @@
             "properties": { "options": { "$ref": "#/$defs/breakdownOptions" }, "multiple": { "const": false } }
           },
           "else": {
-            "properties": { "options": { "$ref": "#/$defs/filterOptions" } }
+            "if": {
+              "properties": { "type": { "const": "metrics" } },
+              "required": ["type"]
+            },
+            "then": {
+              "required": ["options", "default"],
+              "properties": { "options": { "$ref": "#/$defs/metricsOptions" }, "multiple": { "const": false } }
+            },
+            "else": {
+              "properties": { "options": { "$ref": "#/$defs/filterOptions" } }
+            }
           }
         },
         {
@@ -127,7 +137,7 @@
         },
         {
           "if": {
-            "properties": { "type": { "not": { "enum": ["select", "breakdown"] } } },
+            "properties": { "type": { "not": { "enum": ["select", "breakdown", "metrics"] } } },
             "required": ["type"]
           },
           "then": {
@@ -161,7 +171,21 @@
         "required": ["label", "dimensions"],
         "properties": {
           "label": { "type": "string", "minLength": 1 },
-          "dimensions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+          "dimensions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+          "metrics": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+        },
+        "additionalProperties": false
+      }
+    },
+    "metricsOptions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["label", "metrics"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "metrics": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
         },
         "additionalProperties": false
       }

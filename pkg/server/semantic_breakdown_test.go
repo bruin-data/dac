@@ -78,3 +78,95 @@ rows:
 		t.Error("expected a value outside the option labels to be rejected")
 	}
 }
+
+// A metrics filter swaps the selected option's metrics into the widget's
+// metrics, and a breakdown option can add metrics next to its dimensions.
+func TestSemanticMetricsFilter(t *testing.T) {
+	source := `
+name: Metrics
+connection: warehouse
+model: sales
+filters:
+  - name: geo
+    type: breakdown
+    default: Country
+    options:
+      - label: Country
+        dimensions: [country]
+      - label: Monthly
+        dimensions: [created_at:month]
+        metrics: [avg_amount]
+  - name: view
+    type: metrics
+    default: Totals
+    options:
+      - label: Totals
+        metrics: [revenue]
+      - label: Detail
+        metrics: [orders, revenue]
+rows:
+  - widgets:
+      - name: Revenue
+        type: table
+        dimensions:
+          - name: "{{ filters.geo }}"
+        metrics: [orders, "{{ filters.view }}", "{{ filters.geo }}"]
+`
+	model := map[string]*sem.Model{"sales": {
+		Name:   "sales",
+		Source: sem.Source{Table: "orders"},
+		Dimensions: []sem.Dimension{
+			{Name: "country", Type: "string"},
+			{Name: "created_at", Type: "time", Granularities: map[string]string{"month": "date_trunc('month', created_at)"}},
+		},
+		Metrics: []sem.Metric{
+			{Name: "revenue", Expression: "sum(amount)"},
+			{Name: "orders", Expression: "count(*)"},
+			{Name: "avg_amount", Expression: "avg(amount)"},
+		},
+	}}
+	load := func(source string) *dashboard.Dashboard {
+		var d dashboard.Dashboard
+		if err := yaml.Unmarshal([]byte(source), &d); err != nil {
+			t.Fatal(err)
+		}
+		d.SetProjectContext("", model, nil)
+		return &d
+	}
+	d := load(source)
+	if err := dashboard.Validate(d); err != nil {
+		t.Fatal(err)
+	}
+	job, _, err := d.ResolveWidgetSemanticJob(&d.Rows[0].Widgets[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// orders is fixed and in Detail, so it is selected once, in its first place.
+	sql, _, _, err := compileSemanticJob(job, map[string]any{"geo": "Monthly", "view": "Detail"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "SELECT date_trunc('month', created_at) AS created_at, count(*) AS orders, sum(amount) AS revenue, avg(amount) AS avg_amount FROM"; !strings.Contains(sql, want) {
+		t.Errorf("SQL missing %q:\n%s", want, sql)
+	}
+	sql, _, _, err = compileSemanticJob(job, map[string]any{"geo": "Country", "view": "Totals"})
+	if err != nil || !strings.Contains(sql, "SELECT country AS country, count(*) AS orders, sum(amount) AS revenue FROM") || strings.Contains(sql, "avg(amount)") {
+		t.Errorf("country totals: err=%v\n%s", err, sql)
+	}
+
+	if _, _, _, err := compileSemanticJob(job, map[string]any{"geo": "Country", "view": "orders"}); err == nil {
+		t.Error("expected a value outside the option labels to fail the query")
+	}
+	if err := d.ValidateFilterValues(map[string]any{"view": "orders"}); err == nil {
+		t.Error("expected a value outside the option labels to be rejected")
+	}
+
+	// Validation compiles options other than the default too.
+	if err := dashboard.Validate(load(strings.Replace(source, "metrics: [orders, revenue]", "metrics: [orders, missing]", 1))); err == nil || !strings.Contains(err.Error(), `view="Detail"`) {
+		t.Errorf("expected the Detail option's unknown metric to fail validation, got %v", err)
+	}
+	if err := dashboard.Validate(load(strings.Replace(source, "      - label: Totals\n", "      - label: Totals\n        dimensions: [country]\n", 1))); err == nil || !strings.Contains(err.Error(), "no dimensions") {
+		t.Errorf("expected a metrics option with dimensions to fail validation, got %v", err)
+	}
+}

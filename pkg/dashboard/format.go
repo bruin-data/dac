@@ -177,6 +177,22 @@ func (d *Dashboard) inheritWidgetFormats(w *Widget) {
 			formats[strings.ToLower(metric.Name)] = format
 		}
 	}
+	// optionMetrics lists every metric a breakdown or metrics filter reference can select.
+	optionMetrics := func(field string) []string {
+		name, ok := job.breakdownRefName(field)
+		if !ok {
+			return nil
+		}
+		var metrics []string
+		for _, option := range job.Breakdowns[name] {
+			for _, m := range option.Metrics {
+				if !slices.Contains(metrics, m) {
+					metrics = append(metrics, m)
+				}
+			}
+		}
+		return metrics
+	}
 	resolve := func(fields []string) any {
 		selected := map[string]SemanticFormat{}
 		for _, field := range fields {
@@ -203,10 +219,23 @@ func (d *Dashboard) inheritWidgetFormats(w *Widget) {
 		if axis == nil || axis.Type == "date" || axis.Type == "category" {
 			continue
 		}
+		fields := axis.FieldList()
+		if axis != w.X {
+			// A metrics reference on a value axis takes the formats of every metric it can select.
+			var expanded []string
+			for _, field := range fields {
+				if metrics := optionMetrics(field); metrics != nil {
+					expanded = append(expanded, metrics...)
+				} else {
+					expanded = append(expanded, field)
+				}
+			}
+			fields = expanded
+		}
 		if emptyFormat(axis.Format) {
-			axis.Format = resolve(axis.FieldList())
+			axis.Format = resolve(fields)
 		} else {
-			axis.Format = mergeFieldFormats(axis.Format, axis.FieldList(), formats)
+			axis.Format = mergeFieldFormats(axis.Format, fields, formats)
 		}
 	}
 	if w.Value == nil && len(job.Query.Metrics) > 0 && (w.Type == WidgetTypeMetric || slices.Contains([]string{"pie", "funnel", "treemap", "gauge", "sankey", "calendar", "heatmap"}, w.Chart)) {
@@ -254,6 +283,21 @@ func (d *Dashboard) inheritWidgetFormats(w *Widget) {
 		for _, field := range job.Query.Metrics {
 			if !slices.ContainsFunc(w.Columns, func(col TableColumn) bool { return col.Name == field }) {
 				w.Columns = append(w.Columns, TableColumn{Name: field})
+			}
+		}
+	}
+	// A reference column becomes the selected metrics in the browser. Follow it with a
+	// column per formatted option metric, which the browser shows only while selected.
+	if w.Type == WidgetTypeTable {
+		for i := 0; i < len(w.Columns); i++ {
+			ref := w.Columns[i]
+			for _, metric := range optionMetrics(ref.Name) {
+				if _, ok := formats[strings.ToLower(metric)]; ok && !slices.ContainsFunc(w.Columns, func(col TableColumn) bool { return col.Name == metric }) {
+					col := ref
+					col.Name, col.Label = metric, ""
+					i++
+					w.Columns = slices.Insert(w.Columns, i, col)
+				}
 			}
 		}
 	}

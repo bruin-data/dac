@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -393,6 +394,65 @@ rows:
 	}
 	if _, revenue := ParseDisplayFormat(vega.Format, "revenue"); revenue == nil || revenue.Currency != "TRY" {
 		t.Fatalf("vega-lite revenue should inherit TRY, got %#v", vega.Format)
+	}
+	assertNoErr(t, Validate(d))
+}
+
+// A metrics filter reference on y or in table columns still carries the model
+// formats of the metrics it can select.
+func TestLoadDefinition_MetricsFilterFormats(t *testing.T) {
+	model := &sem.Model{
+		Name: "sales", Source: sem.Source{Table: "sales"},
+		Dimensions: []sem.Dimension{{Name: "region", Type: "string"}},
+		Metrics: []sem.Metric{
+			{Name: "revenue", Expression: "SUM(amount)", Format: &sem.Format{Type: "currency", Currency: "TRY"}},
+			{Name: "margin", Expression: "AVG(margin)", Format: &sem.Format{Type: "percentage"}},
+			{Name: "orders", Expression: "COUNT(*)"},
+		},
+	}
+	data := []byte(`
+name: Sales
+model: sales
+filters:
+  - name: view
+    type: metrics
+    default: Money
+    options:
+      - {label: Money, metrics: [revenue, orders]}
+      - {label: Margin, metrics: [margin]}
+rows:
+  - widgets:
+      - name: Chart
+        type: chart
+        chart: line
+        dimension: region
+        metrics: ["{{ filters.view }}"]
+        y: {field: "{{ filters.view }}"}
+      - name: Table
+        type: table
+        dimensions: [{name: region}]
+        metrics: ["{{ filters.view }}"]
+        columns: [{name: region}, {name: "{{ filters.view }}", align: right}]
+`)
+	d, err := LoadDefinition(data, map[string]*sem.Model{"sales": model})
+	assertNoErr(t, err)
+	y := d.Rows[0].Widgets[0].Y.Format
+	if _, revenue := ParseDisplayFormat(y, "revenue"); revenue == nil || revenue.Currency != "TRY" {
+		t.Errorf("y should carry revenue's TRY format, got %#v", y)
+	}
+	if _, margin := ParseDisplayFormat(y, "margin"); margin == nil || margin.Type != "percentage" {
+		t.Errorf("y should carry margin's percentage format, got %#v", y)
+	}
+	var names []string
+	for _, col := range d.Rows[0].Widgets[1].Columns {
+		names = append(names, col.Name)
+		if col.Name == "margin" && col.Align != "right" {
+			t.Errorf("an option metric column should keep the reference column's settings, got %#v", col)
+		}
+	}
+	// orders has no model format, so the reference column still supplies it.
+	if want := []string{"region", "{{ filters.view }}", "revenue", "margin"}; !slices.Equal(names, want) {
+		t.Errorf("columns = %v, want %v", names, want)
 	}
 	assertNoErr(t, Validate(d))
 }
