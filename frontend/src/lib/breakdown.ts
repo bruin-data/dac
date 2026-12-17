@@ -36,6 +36,8 @@ export function resolveBreakdown(widget: Widget, dashboard: Pick<Dashboard, "fil
   const color = dims(widget.color?.field);
   const y = widget.y && metrics([widget.y.field].flat());
   const widgetMetrics = widget.metrics && metrics(widget.metrics);
+  // An inherited value copies y's field, so it may hold the same reference; take the first selected metric.
+  const value = widget.value?.field ? metrics([widget.value.field]) : undefined;
   // Columns written for a referenced option's dimensions or metrics keep their own settings and show
   // only while selected or fixed in the query; the `{{ filters.x }}` column becomes the selected fields.
   const refs = widget.columns?.map((column) => fields(column.name)).filter((names) => names) ?? [];
@@ -57,13 +59,14 @@ export function resolveBreakdown(widget: Widget, dashboard: Pick<Dashboard, "fil
   // Only bar/line/area split a single y series by color; a right axis (y2) can't be split.
   const autoColor = !widget.color && !widget.y2 && ["bar", "line", "area"].includes(widget.chart ?? "")
     && (y ?? [widget.y?.field ?? []].flat()).length === 1 ? x?.[1] : undefined;
-  if (!tabs && !x && !color && !y && !widgetMetrics && !columns) return widget;
+  if (!tabs && !x && !color && !y && !value && !widgetMetrics && !columns) return widget;
   return {
     ...widget,
     ...(tabs && { tabs }),
     ...(columns && { columns }),
     ...(widgetMetrics && { metrics: widgetMetrics }),
     ...(y && { y: { ...widget.y!, field: y.length === 1 ? y[0] : y } }),
+    ...(value?.[0] && { value: { ...widget.value!, field: value[0] } }),
     ...(x?.[0] && { x: { ...widget.x!, field: x[0] } }),
     ...((color?.[0] || autoColor) && { color: { field: color?.[0] ?? autoColor! } }),
   };

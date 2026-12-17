@@ -271,12 +271,13 @@ func (d *Dashboard) inheritWidgetFormats(w *Widget) {
 		}
 	}
 	// A reference column becomes the selected metrics in the browser. Follow it with a
-	// column per formatted option metric, which the browser shows only while selected.
+	// column per option metric, in option order, which the browser shows only while
+	// selected; formatted and unformatted metrics stay together, so order is kept.
 	if w.Type == WidgetTypeTable {
 		for i := 0; i < len(w.Columns); i++ {
 			ref := w.Columns[i]
 			for _, metric := range job.optionMetrics(ref.Name) {
-				if _, ok := formats[strings.ToLower(metric)]; ok && !slices.ContainsFunc(w.Columns, func(col TableColumn) bool { return col.Name == metric }) {
+				if !slices.ContainsFunc(w.Columns, func(col TableColumn) bool { return col.Name == metric }) {
 					col := ref
 					col.Name, col.Label = metric, ""
 					i++

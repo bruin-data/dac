@@ -455,8 +455,9 @@ rows:
 			t.Errorf("an option metric column should keep the reference column's settings, got %#v", col)
 		}
 	}
-	// orders has no model format, so the reference column still supplies it.
-	if want := []string{"region", "{{ filters.view }}", "revenue", "margin"}; !slices.Equal(names, want) {
+	// Every option metric gets a column in option order, formatted or not, so
+	// the browser keeps the selected order (revenue before the unformatted orders).
+	if want := []string{"region", "{{ filters.view }}", "revenue", "orders", "margin"}; !slices.Equal(names, want) {
 		t.Errorf("columns = %v, want %v", names, want)
 	}
 	assertNoErr(t, Validate(d))
