@@ -272,11 +272,27 @@ func (d *Dashboard) inheritWidgetFormats(w *Widget) {
 	}
 	for i := range w.Columns {
 		col := &w.Columns[i]
-		// A reference column becomes the selected metrics in the browser, which picks
-		// each one's format from this per-metric map, like a multi-series axis.
+		// A reference column becomes the selected metrics in the browser and exports,
+		// which pick each one's format from this per-metric map, like a multi-series axis.
 		if metrics := job.optionMetrics(col.Name); metrics != nil {
-			if emptyFormat(col.Number) {
-				col.Number = resolve(metrics)
+			if emptyFormat(col.Number) || col.Number == "currency" {
+				fields := map[string]SemanticFormat{}
+				for _, metric := range metrics {
+					format, ok := formats[strings.ToLower(metric)]
+					if col.Number == "currency" {
+						// Legacy "currency" takes the model's currency, else dollars.
+						if !ok || format.Currency == "" {
+							format = SemanticFormat{Currency: "USD"}
+						}
+						format.Type, ok = "currency", true
+					}
+					if ok {
+						fields[metric] = format
+					}
+				}
+				if len(fields) > 0 {
+					col.Number = map[string]any{"fields": fields}
+				}
 			} else {
 				col.Number = mergeFieldFormats(col.Number, metrics, formats)
 			}

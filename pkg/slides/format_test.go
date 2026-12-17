@@ -1,6 +1,7 @@
 package slides
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/bruin-data/dac/pkg/dashboard"
@@ -85,5 +86,31 @@ func TestSparklineValueUsesYFormat(t *testing.T) {
 func TestFormatTableValueNumberCapsDecimals(t *testing.T) {
 	if got := formatTableValue(0.1+0.2, dashboard.TableColumn{Name: "x", Number: "number"}); got != "0.3" {
 		t.Fatalf("got %q, want 0.3", got)
+	}
+}
+
+// A metrics filter column's per-metric formats reach the metric columns it expands to.
+func TestTableMetricsFilterColumnFormats(t *testing.T) {
+	margin := dashboard.SemanticFormat{Type: "percentage"}
+	w := &dashboard.Widget{Name: "t", Type: dashboard.WidgetTypeTable, Columns: []dashboard.TableColumn{
+		{Name: "region"},
+		{Name: "{{ filters.view }}", Number: map[string]any{"fields": map[string]dashboard.SemanticFormat{"margin": margin}}},
+	}}
+	data := &server.WidgetQueryResult{Rows: [][]any{{"EU", 0.25, 7}}}
+	for _, name := range []string{"region", "margin", "orders"} {
+		data.Columns = append(data.Columns, struct {
+			Name string `json:"name"`
+			Type string `json:"type,omitempty"`
+		}{Name: name})
+	}
+	want, _ := formatSemanticNumber(0.25, margin, false)
+	var texts []string
+	for _, req := range tableReqs("p", "s", w, data, 0, 0, 100) {
+		if req.InsertText != nil {
+			texts = append(texts, req.InsertText.Text)
+		}
+	}
+	if !slices.Contains(texts, want) || !slices.Contains(texts, "7") {
+		t.Fatalf("expected margin as %q and orders unformatted, got %q", want, texts)
 	}
 }

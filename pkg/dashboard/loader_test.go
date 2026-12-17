@@ -463,6 +463,15 @@ rows:
 	if _, orders := ParseDisplayFormat(number, "orders"); orders != nil {
 		t.Errorf("orders has no model format, got %#v", orders)
 	}
+	// Legacy `number: currency` takes each metric's model currency, else dollars.
+	legacy, err := LoadDefinition([]byte(strings.Replace(string(data), "align: right}", "align: right, number: currency}", 1)), map[string]*sem.Model{"sales": model})
+	assertNoErr(t, err)
+	number = legacy.Rows[0].Widgets[1].Columns[1].Number
+	for metric, currency := range map[string]string{"revenue": "TRY", "orders": "USD"} {
+		if _, f := ParseDisplayFormat(number, metric); f == nil || f.Type != "currency" || f.Currency != currency {
+			t.Errorf("%s should show as %s currency, got %#v", metric, currency, number)
+		}
+	}
 	assertNoErr(t, Validate(d))
 	// y takes a metrics filter and x a breakdown, never the other way round.
 	for replacement, want := range map[string]string{
