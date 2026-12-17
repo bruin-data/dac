@@ -218,7 +218,7 @@ function FilterControl({
   switch (filter.type) {
     case "select":
     case "breakdown":
-    case "metrics":
+    case "metric_picker":
       if (filter.multiple) {
         return <MultiSelectFilter filter={filter} value={value} onChange={onChange} label={label} />;
       }

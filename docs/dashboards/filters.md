@@ -188,14 +188,14 @@ rows:
 The `{{ filters.breakdown }}` entry in `dimensions` (and `sort`) becomes the selected option's dimensions, in order; fixed dimensions can sit next to it, and a repeated dimension is grouped once. Result columns keep the real dimension names, so notes and cross-filters see `region` and `channel`, not `breakdown`. In charts, `x` takes the option's first dimension; on bar, line and area charts with a single `y` field and no `color` or `y2`, `color` takes its second. `dac validate` checks every option against each widget's model; a value that is not an option label returns HTTP 400. Breakdowns work only for semantic widgets, not SQL queries. In table `columns`, a `name: "{{ filters.breakdown }}"` entry becomes one column per selected dimension. Columns written for an option's dimensions (`name: region`, `label: Bölge`) keep their own label and format and show only while that dimension is selected. For cross-filtering, add one mapping per dimension (`field: region`, `field: channel`); a mapping fires only while its column is in the result.
 :::
 
-### Metrics
+### Metric picker
 
 A dropdown that picks which metrics [semantic](/dashboards/semantic-layer) widgets show. Each option has a `label` and the model `metrics` it shows. `default` is required.
 
 ```yaml
 filters:
   - name: view
-    type: metrics
+    type: metric_picker
     default: Revenue
     options:
       - label: Revenue
@@ -221,7 +221,7 @@ rows:
 ```
 
 ::: v-pre
-The `{{ filters.view }}` entry in `metrics` and `y.field` becomes the selected option's metrics, in order; fixed metrics can sit next to it, and a repeated metric is selected once. In table `columns`, a `name: "{{ filters.view }}"` entry becomes one column per selected metric, and columns written for an option's metrics show only while that metric is selected. `dac validate` checks every option against each widget's model; a value that is not an option label returns HTTP 400. Metrics filters work only for semantic widgets, and cross-filters never target them. A metrics filter belongs in `metrics` and `y.field`, and a breakdown in `dimensions`, `sort`, `x.field` and `color.field`; `dac validate` rejects either one in the other place.
+The `{{ filters.view }}` entry in `metrics` and `y.field` becomes the selected option's metrics, in order; fixed metrics can sit next to it, and a repeated metric is selected once. In table `columns`, a `name: "{{ filters.view }}"` entry becomes one column per selected metric, and columns written for an option's metrics show only while that metric is selected. `dac validate` checks every option against each widget's model; a value that is not an option label returns HTTP 400. Metric pickers work only for semantic widgets, and cross-filters never target them. A metric picker belongs in `metrics` and `y.field`, and a breakdown in `dimensions`, `sort`, `x.field` and `color.field`; `dac validate` rejects either one in the other place.
 :::
 
 ## Filter Widths
@@ -401,7 +401,7 @@ WHERE customer_name LIKE '%{{ filters.search }}%'
 | `options.dimension` | string | No | Model dimension supplying query-generated choices; excludes `query` and `values` |
 | `options.metric` | string or object | No | Model metric name, or `{field, format?}` for a SQL column or model metric with optional format override |
 | `options.presets` | string[] | No | Which date presets to show (date-range) |
-| `options` (list) | object[] | Yes (breakdown, metrics) | Breakdown options: `label` and `dimensions` (`name` or `name:granularity`). Metrics options: `label` and `metrics` |
+| `options` (list) | object[] | Yes (breakdown, metric_picker) | Breakdown options: `label` and `dimensions` (`name` or `name:granularity`). Metric picker options: `label` and `metrics` |
 
 ## Server Validation and SQL Safety
 

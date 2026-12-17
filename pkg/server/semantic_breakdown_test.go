@@ -96,7 +96,7 @@ filters:
       - label: Monthly
         dimensions: [created_at:month]
   - name: view
-    type: metrics
+    type: metric_picker
     default: Totals
     options:
       - label: Totals
@@ -174,7 +174,7 @@ rows:
 	if err := dashboard.Validate(load(strings.Replace(source, `"{{ filters.view }}"]`, `"{{ filters.geo }}"]`, 1))); err == nil || !strings.Contains(err.Error(), `filter "geo" is a breakdown`) {
 		t.Errorf("expected a breakdown in metrics to fail validation, got %v", err)
 	}
-	if err := dashboard.Validate(load(strings.Replace(source, `- name: "{{ filters.geo }}"`, `- name: "{{ filters.view }}"`, 1))); err == nil || !strings.Contains(err.Error(), `filter "view" is a metrics filter`) {
+	if err := dashboard.Validate(load(strings.Replace(source, `- name: "{{ filters.geo }}"`, `- name: "{{ filters.view }}"`, 1))); err == nil || !strings.Contains(err.Error(), `filter "view" is a metric_picker`) {
 		t.Errorf("expected a metrics filter in dimensions to fail validation, got %v", err)
 	}
 }

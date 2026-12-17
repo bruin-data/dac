@@ -38,7 +38,7 @@ export interface AnnotationSource {
 export interface Filter {
   col?: number;
   name: string;
-  type: "date" | "date-range" | "number" | "select" | "text" | "breakdown" | "metrics";
+  type: "date" | "date-range" | "number" | "select" | "text" | "breakdown" | "metric_picker";
   multiple?: boolean;
   tab?: string; // scope to a row tab; shown only on that tab. Omit for the global bar
   default?: unknown;

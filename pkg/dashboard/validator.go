@@ -159,19 +159,19 @@ func Validate(d *Dashboard) error {
 		if f.Type == "" {
 			errs = append(errs, fmt.Sprintf("%s: type is required", prefix))
 		}
-		validTypes := map[string]bool{"date": true, "date-range": true, "number": true, "select": true, "text": true, "breakdown": true, "metrics": true}
+		validTypes := map[string]bool{"date": true, "date-range": true, "number": true, "select": true, "text": true, "breakdown": true, "metric_picker": true}
 		if f.Type != "" && !validTypes[f.Type] {
 			errs = append(errs, fmt.Sprintf("%s: unknown filter type %q", prefix, f.Type))
 		}
-		optionList := f.Type == "breakdown" || f.Type == "metrics"
+		optionList := f.Type == "breakdown" || f.Type == "metric_picker"
 		if optionList != (f.Options != nil && len(f.Options.Breakdown) > 0) || (optionList && f.Multiple) {
-			errs = append(errs, fmt.Sprintf("%s: breakdown and metrics filters need a single-value options list of {label, dimensions} or {label, metrics}, and only they take one", prefix))
+			errs = append(errs, fmt.Sprintf("%s: breakdown and metric_picker filters need a single-value options list of {label, dimensions} or {label, metrics}, and only they take one", prefix))
 		} else if optionList {
 			labels, bad := map[string]bool{}, false
 			for _, option := range f.Options.Breakdown {
 				// A breakdown option only picks dimensions; a metrics option only picks metrics.
 				shape := len(option.Dimensions) > 0 && len(option.Metrics) == 0
-				if f.Type == "metrics" {
+				if f.Type == "metric_picker" {
 					shape = len(option.Dimensions) == 0 && len(option.Metrics) > 0
 				}
 				if bad = option.Label == "" || labels[option.Label] || !shape; bad {
@@ -179,8 +179,8 @@ func Validate(d *Dashboard) error {
 				}
 				labels[option.Label] = true
 			}
-			if bad && f.Type == "metrics" {
-				errs = append(errs, fmt.Sprintf("%s: each metrics option needs a unique label and at least one metric, and no dimensions", prefix))
+			if bad && f.Type == "metric_picker" {
+				errs = append(errs, fmt.Sprintf("%s: each metric_picker option needs a unique label and at least one metric, and no dimensions", prefix))
 			} else if bad {
 				errs = append(errs, fmt.Sprintf("%s: each breakdown option needs a unique label and at least one dimension, and no metrics", prefix))
 			} else if label, _ := f.Default.(string); !labels[label] {
@@ -645,7 +645,7 @@ func encodingRefErrors(prefix string, w *Widget, job *SemanticJob) []string {
 	}
 	for _, f := range []string{w.XField(), w.Color.FieldString()} {
 		if name, ok := job.breakdownRefName(f, true); ok {
-			errs = append(errs, fmt.Sprintf("%s: x.field or color.field: filter %q is a metrics filter; reference it in y.field", prefix, name))
+			errs = append(errs, fmt.Sprintf("%s: x.field or color.field: filter %q is a metric_picker; reference it in y.field", prefix, name))
 		}
 	}
 	return errs
@@ -1170,12 +1170,12 @@ func validateSemanticJob(job *SemanticJob) error {
 	}
 	for _, d := range job.Query.Dimensions {
 		if name, ok := job.breakdownRefName(d.Name, true); ok {
-			return fmt.Errorf("dimensions: filter %q is a metrics filter; reference it in metrics", name)
+			return fmt.Errorf("dimensions: filter %q is a metric_picker; reference it in metrics", name)
 		}
 	}
 	for _, s := range job.Query.Sort {
 		if name, ok := job.breakdownRefName(s.Name, true); ok {
-			return fmt.Errorf("sort: filter %q is a metrics filter; sort by a metric instead", name)
+			return fmt.Errorf("sort: filter %q is a metric_picker; sort by a metric instead", name)
 		}
 	}
 	// Check every option of each referenced breakdown or metrics filter.

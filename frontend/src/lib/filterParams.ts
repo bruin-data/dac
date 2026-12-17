@@ -38,7 +38,7 @@ export function fromParam(filter: Filter, raw: string): unknown {
     }
     case "select":
     case "breakdown":
-    case "metrics": {
+    case "metric_picker": {
       // Single-select only; multi-select is read from repeated params in
       // DashboardView. Non-empty static values take precedence; query-driven
       // filters preserve shared-link values while options load independently.

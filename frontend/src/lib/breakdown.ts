@@ -13,7 +13,7 @@ export function resolveBreakdown(widget: Widget, dashboard: Pick<Dashboard, "fil
   const tabs = resolvedTabs?.some((tab, i) => tab !== widget.tabs![i]) ? resolvedTabs : undefined;
   const breakdown = (field: unknown) => {
     const name = typeof field === "string" ? REF.exec(field.trim())?.[1] : undefined;
-    return dashboard.filters?.find((f) => f.name === name && (f.type === "breakdown" || f.type === "metrics"));
+    return dashboard.filters?.find((f) => f.name === name && (f.type === "breakdown" || f.type === "metric_picker"));
   };
   const selected = (field: unknown) => {
     const filter = breakdown(field);

@@ -1,5 +1,5 @@
 name: Metrics Filter
-description: A breakdown picks what to group by and a metrics filter picks which metrics to show
+description: A breakdown picks what to group by and a metric picker picks which metrics to show
 connection: local_duckdb
 model: sales
 
@@ -15,7 +15,7 @@ filters:
       - label: Channel
         dimensions: [channel]
   - name: view_metrics
-    type: metrics
+    type: metric_picker
     default: Revenue
     options:
       - label: Revenue

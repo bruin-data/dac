@@ -95,7 +95,7 @@ func (d *Dashboard) ResolveWidgetSemanticJob(w *Widget) (*SemanticJob, bool, err
 func (d *Dashboard) breakdowns() map[string][]BreakdownOption {
 	out := map[string][]BreakdownOption{}
 	for _, f := range d.Filters {
-		if (f.Type == "breakdown" || f.Type == "metrics") && f.Options != nil {
+		if (f.Type == "breakdown" || f.Type == "metric_picker") && f.Options != nil {
 			out[f.Name] = f.Options.Breakdown
 		}
 	}

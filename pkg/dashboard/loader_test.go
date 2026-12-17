@@ -414,7 +414,7 @@ name: Sales
 model: sales
 filters:
   - name: view
-    type: metrics
+    type: metric_picker
     default: Money
     options:
       - {label: Money, metrics: [revenue, orders]}
@@ -476,7 +476,7 @@ rows:
 	// y takes a metrics filter and x a breakdown, never the other way round.
 	for replacement, want := range map[string]string{
 		`y: {field: "{{ filters.geo }}"}`:                                 `filter "geo" is a breakdown`,
-		"x: {field: \"{{ filters.view }}\"}\n        y: {field: revenue}": `filter "view" is a metrics filter`,
+		"x: {field: \"{{ filters.view }}\"}\n        y: {field: revenue}": `filter "view" is a metric_picker`,
 	} {
 		bad, err := LoadDefinition([]byte(strings.Replace(string(data), `y: {field: "{{ filters.view }}"}`, replacement, 1)), map[string]*sem.Model{"sales": model})
 		assertNoErr(t, err)
