@@ -74,7 +74,7 @@
           "minLength": 1
         },
         "type": {
-          "enum": ["select", "date-range", "date", "number", "text", "breakdown"]
+          "enum": ["select", "date-range", "date", "number", "text", "breakdown", "metric_picker"]
         },
         "col": {
           "type": "integer",
@@ -90,7 +90,7 @@
         },
         "default": true,
         "options": {
-          "anyOf": [{ "$ref": "#/$defs/filterOptions" }, { "$ref": "#/$defs/breakdownOptions" }]
+          "anyOf": [{ "$ref": "#/$defs/filterOptions" }, { "$ref": "#/$defs/breakdownOptions" }, { "$ref": "#/$defs/metricPickerOptions" }]
         }
       },
       "patternProperties": {
@@ -108,7 +108,17 @@
             "properties": { "options": { "$ref": "#/$defs/breakdownOptions" }, "multiple": { "const": false } }
           },
           "else": {
-            "properties": { "options": { "$ref": "#/$defs/filterOptions" } }
+            "if": {
+              "properties": { "type": { "const": "metric_picker" } },
+              "required": ["type"]
+            },
+            "then": {
+              "required": ["options", "default"],
+              "properties": { "options": { "$ref": "#/$defs/metricPickerOptions" }, "multiple": { "const": false } }
+            },
+            "else": {
+              "properties": { "options": { "$ref": "#/$defs/filterOptions" } }
+            }
           }
         },
         {
@@ -127,7 +137,7 @@
         },
         {
           "if": {
-            "properties": { "type": { "not": { "enum": ["select", "breakdown"] } } },
+            "properties": { "type": { "not": { "enum": ["select", "breakdown", "metric_picker"] } } },
             "required": ["type"]
           },
           "then": {
@@ -162,6 +172,19 @@
         "properties": {
           "label": { "type": "string", "minLength": 1 },
           "dimensions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+        },
+        "additionalProperties": false
+      }
+    },
+    "metricPickerOptions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["label", "metrics"],
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "metrics": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
         },
         "additionalProperties": false
       }

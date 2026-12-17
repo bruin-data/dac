@@ -397,6 +397,95 @@ rows:
 	assertNoErr(t, Validate(d))
 }
 
+// A metrics filter reference on y or in table columns still carries the model
+// formats of the metrics it can select.
+func TestLoadDefinition_MetricsFilterFormats(t *testing.T) {
+	model := &sem.Model{
+		Name: "sales", Source: sem.Source{Table: "sales"},
+		Dimensions: []sem.Dimension{{Name: "region", Type: "string"}},
+		Metrics: []sem.Metric{
+			{Name: "revenue", Expression: "SUM(amount)", Format: &sem.Format{Type: "currency", Currency: "TRY"}},
+			{Name: "margin", Expression: "AVG(margin)", Format: &sem.Format{Type: "percentage"}},
+			{Name: "orders", Expression: "COUNT(*)"},
+		},
+	}
+	data := []byte(`
+name: Sales
+model: sales
+filters:
+  - name: view
+    type: metric_picker
+    default: Money
+    options:
+      - {label: Money, metrics: [revenue, orders]}
+      - {label: Margin, metrics: [margin]}
+  - name: geo
+    type: breakdown
+    default: Region
+    options:
+      - {label: Region, dimensions: [region]}
+rows:
+  - widgets:
+      - name: Chart
+        type: chart
+        chart: line
+        dimension: region
+        metrics: ["{{ filters.view }}"]
+        y: {field: "{{ filters.view }}"}
+      - name: Table
+        type: table
+        dimensions: [{name: region}]
+        metrics: ["{{ filters.view }}"]
+        columns: [{name: region}, {name: "{{ filters.view }}", align: right}]
+`)
+	d, err := LoadDefinition(data, map[string]*sem.Model{"sales": model})
+	assertNoErr(t, err)
+	y := d.Rows[0].Widgets[0].Y.Format
+	if _, revenue := ParseDisplayFormat(y, "revenue"); revenue == nil || revenue.Currency != "TRY" {
+		t.Errorf("y should carry revenue's TRY format, got %#v", y)
+	}
+	if _, margin := ParseDisplayFormat(y, "margin"); margin == nil || margin.Type != "percentage" {
+		t.Errorf("y should carry margin's percentage format, got %#v", y)
+	}
+	// The reference column stays one column, which the browser expands in the
+	// selected order, and carries a format per metric it can select.
+	columns := d.Rows[0].Widgets[1].Columns
+	if len(columns) != 2 || columns[1].Name != "{{ filters.view }}" || columns[1].Align != "right" {
+		t.Fatalf("columns should stay as written, got %#v", columns)
+	}
+	number := columns[1].Number
+	if _, revenue := ParseDisplayFormat(number, "revenue"); revenue == nil || revenue.Currency != "TRY" {
+		t.Errorf("reference column should carry revenue's TRY format, got %#v", number)
+	}
+	if _, margin := ParseDisplayFormat(number, "margin"); margin == nil || margin.Type != "percentage" {
+		t.Errorf("reference column should carry margin's percentage format, got %#v", number)
+	}
+	if _, orders := ParseDisplayFormat(number, "orders"); orders != nil {
+		t.Errorf("orders has no model format, got %#v", orders)
+	}
+	// Legacy `number: currency` takes each metric's model currency, else dollars.
+	legacy, err := LoadDefinition([]byte(strings.Replace(string(data), "align: right}", "align: right, number: currency}", 1)), map[string]*sem.Model{"sales": model})
+	assertNoErr(t, err)
+	number = legacy.Rows[0].Widgets[1].Columns[1].Number
+	for metric, currency := range map[string]string{"revenue": "TRY", "orders": "USD"} {
+		if _, f := ParseDisplayFormat(number, metric); f == nil || f.Type != "currency" || f.Currency != currency {
+			t.Errorf("%s should show as %s currency, got %#v", metric, currency, number)
+		}
+	}
+	assertNoErr(t, Validate(d))
+	// y takes a metrics filter and x a breakdown, never the other way round.
+	for replacement, want := range map[string]string{
+		`y: {field: "{{ filters.geo }}"}`:                                 `filter "geo" is a breakdown`,
+		"x: {field: \"{{ filters.view }}\"}\n        y: {field: revenue}": `filter "view" is a metric_picker`,
+	} {
+		bad, err := LoadDefinition([]byte(strings.Replace(string(data), `y: {field: "{{ filters.view }}"}`, replacement, 1)), map[string]*sem.Model{"sales": model})
+		assertNoErr(t, err)
+		if err := Validate(bad); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: expected %q, got %v", replacement, want, err)
+		}
+	}
+}
+
 func TestDisplayFormatKeepsUnquotedYAMLScalars(t *testing.T) {
 	var w struct {
 		Y      *AxisEncoding  `yaml:"y"`

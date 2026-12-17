@@ -444,6 +444,12 @@ func tableReqs(prefix, slideID string, w *dashboard.Widget, data *server.WidgetQ
 					column = configured
 					break
 				}
+				// A metrics filter column carries a format per metric it can select; only
+				// its {fields} map names them, since a plain format matches any column.
+				number, _ := configured.Number.(map[string]any)
+				if _, format := dashboard.ParseDisplayFormat(configured.Number, col.Name); number["fields"] != nil && format != nil {
+					column.Number = configured.Number
+				}
 			}
 			raw := data.Rows[r][c]
 			if fields, ok := sparklineFields[c]; ok {

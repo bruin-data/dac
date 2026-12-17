@@ -524,7 +524,7 @@ func vnodeToFilter(n *vnode) Filter {
 			fo := &FilterOptions{}
 			for _, item := range list {
 				m, _ := item.(map[string]interface{})
-				option := BreakdownOption{Label: asString(m["label"]), Dimensions: asStringSlice(m["dimensions"])}
+				option := BreakdownOption{Label: asString(m["label"]), Dimensions: asStringSlice(m["dimensions"]), Metrics: asStringSlice(m["metrics"])}
 				fo.Breakdown = append(fo.Breakdown, option)
 				fo.Values = append(fo.Values, option.Label)
 			}

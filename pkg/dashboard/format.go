@@ -203,10 +203,23 @@ func (d *Dashboard) inheritWidgetFormats(w *Widget) {
 		if axis == nil || axis.Type == "date" || axis.Type == "category" {
 			continue
 		}
+		fields := axis.FieldList()
+		if axis != w.X {
+			// A metrics reference on a value axis takes the formats of every metric it can select.
+			var expanded []string
+			for _, field := range fields {
+				if metrics := job.optionMetrics(field); metrics != nil {
+					expanded = append(expanded, metrics...)
+				} else {
+					expanded = append(expanded, field)
+				}
+			}
+			fields = expanded
+		}
 		if emptyFormat(axis.Format) {
-			axis.Format = resolve(axis.FieldList())
+			axis.Format = resolve(fields)
 		} else {
-			axis.Format = mergeFieldFormats(axis.Format, axis.FieldList(), formats)
+			axis.Format = mergeFieldFormats(axis.Format, fields, formats)
 		}
 	}
 	if w.Value == nil && len(job.Query.Metrics) > 0 && (w.Type == WidgetTypeMetric || slices.Contains([]string{"pie", "funnel", "treemap", "gauge", "sankey", "calendar", "heatmap"}, w.Chart)) {
@@ -259,6 +272,32 @@ func (d *Dashboard) inheritWidgetFormats(w *Widget) {
 	}
 	for i := range w.Columns {
 		col := &w.Columns[i]
+		// A reference column becomes the selected metrics in the browser and exports,
+		// which pick each one's format from this per-metric map, like a multi-series axis.
+		if metrics := job.optionMetrics(col.Name); metrics != nil {
+			if emptyFormat(col.Number) || col.Number == "currency" {
+				fields := map[string]SemanticFormat{}
+				for _, metric := range metrics {
+					format, ok := formats[strings.ToLower(metric)]
+					if col.Number == "currency" {
+						// Legacy "currency" takes the model's currency, else dollars.
+						if !ok || format.Currency == "" {
+							format = SemanticFormat{Currency: "USD"}
+						}
+						format.Type, ok = "currency", true
+					}
+					if ok {
+						fields[metric] = format
+					}
+				}
+				if len(fields) > 0 {
+					col.Number = map[string]any{"fields": fields}
+				}
+			} else {
+				col.Number = mergeFieldFormats(col.Number, metrics, formats)
+			}
+			continue
+		}
 		if format, ok := formats[strings.ToLower(col.Name)]; ok {
 			if emptyFormat(col.Number) {
 				col.Number = format
