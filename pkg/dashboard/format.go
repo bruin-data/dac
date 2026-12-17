@@ -177,22 +177,6 @@ func (d *Dashboard) inheritWidgetFormats(w *Widget) {
 			formats[strings.ToLower(metric.Name)] = format
 		}
 	}
-	// optionMetrics lists every metric a breakdown or metrics filter reference can select.
-	optionMetrics := func(field string) []string {
-		name, ok := job.breakdownRefName(field)
-		if !ok {
-			return nil
-		}
-		var metrics []string
-		for _, option := range job.Breakdowns[name] {
-			for _, m := range option.Metrics {
-				if !slices.Contains(metrics, m) {
-					metrics = append(metrics, m)
-				}
-			}
-		}
-		return metrics
-	}
 	resolve := func(fields []string) any {
 		selected := map[string]SemanticFormat{}
 		for _, field := range fields {
@@ -224,7 +208,7 @@ func (d *Dashboard) inheritWidgetFormats(w *Widget) {
 			// A metrics reference on a value axis takes the formats of every metric it can select.
 			var expanded []string
 			for _, field := range fields {
-				if metrics := optionMetrics(field); metrics != nil {
+				if metrics := job.optionMetrics(field); metrics != nil {
 					expanded = append(expanded, metrics...)
 				} else {
 					expanded = append(expanded, field)
@@ -291,7 +275,7 @@ func (d *Dashboard) inheritWidgetFormats(w *Widget) {
 	if w.Type == WidgetTypeTable {
 		for i := 0; i < len(w.Columns); i++ {
 			ref := w.Columns[i]
-			for _, metric := range optionMetrics(ref.Name) {
+			for _, metric := range job.optionMetrics(ref.Name) {
 				if _, ok := formats[strings.ToLower(metric)]; ok && !slices.ContainsFunc(w.Columns, func(col TableColumn) bool { return col.Name == metric }) {
 					col := ref
 					col.Name, col.Label = metric, ""

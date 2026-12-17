@@ -1,0 +1,56 @@
+name: Metrics Filter
+description: A breakdown picks what to group by and a metrics filter picks which metrics to show
+connection: local_duckdb
+model: sales
+
+filters:
+  - name: breakdown
+    type: breakdown
+    default: Month
+    options:
+      - label: Month
+        dimensions: [created_at:month]
+      - label: Region
+        dimensions: [region]
+      - label: Channel
+        dimensions: [channel]
+  - name: view_metrics
+    type: metrics
+    default: Revenue
+    options:
+      - label: Revenue
+        metrics: [revenue]
+      - label: Revenue & online
+        metrics: [revenue, online_revenue]
+      - label: Order size
+        metrics: [sales_count, avg_sale_value]
+
+rows:
+  - widgets:
+      - name: Monthly trend
+        type: chart
+        chart: line
+        col: 6
+        dimensions:
+          - name: created_at
+            granularity: month
+        metrics: ["{{ filters.view_metrics }}"]
+        sort:
+          - name: created_at
+        x: { field: created_at }
+        y: { field: "{{ filters.view_metrics }}" }
+        series:
+          online_revenue: { dash: dashed }
+      - name: By breakdown
+        type: table
+        col: 6
+        dimensions:
+          - name: "{{ filters.breakdown }}"
+        metrics: [unique_customers, "{{ filters.view_metrics }}"]
+        columns:
+          - name: "{{ filters.breakdown }}"
+          - name: unique_customers
+          - name: "{{ filters.view_metrics }}"
+        sort:
+          - name: "{{ filters.breakdown }}"
+        limit: 12

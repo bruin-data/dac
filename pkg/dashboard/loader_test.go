@@ -420,6 +420,11 @@ filters:
     options:
       - {label: Money, metrics: [revenue, orders]}
       - {label: Margin, metrics: [margin]}
+  - name: geo
+    type: breakdown
+    default: Region
+    options:
+      - {label: Region, dimensions: [region]}
 rows:
   - widgets:
       - name: Chart
@@ -455,6 +460,17 @@ rows:
 		t.Errorf("columns = %v, want %v", names, want)
 	}
 	assertNoErr(t, Validate(d))
+	// y takes a metrics filter and x a breakdown, never the other way round.
+	for replacement, want := range map[string]string{
+		`y: {field: "{{ filters.geo }}"}`:                                 `filter "geo" is a breakdown`,
+		"x: {field: \"{{ filters.view }}\"}\n        y: {field: revenue}": `filter "view" is a metrics filter`,
+	} {
+		bad, err := LoadDefinition([]byte(strings.Replace(string(data), `y: {field: "{{ filters.view }}"}`, replacement, 1)), map[string]*sem.Model{"sales": model})
+		assertNoErr(t, err)
+		if err := Validate(bad); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: expected %q, got %v", replacement, want, err)
+		}
+	}
 }
 
 func TestDisplayFormatKeepsUnquotedYAMLScalars(t *testing.T) {

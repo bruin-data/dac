@@ -165,13 +165,12 @@ func Validate(d *Dashboard) error {
 		}
 		optionList := f.Type == "breakdown" || f.Type == "metrics"
 		if optionList != (f.Options != nil && len(f.Options.Breakdown) > 0) || (optionList && f.Multiple) {
-			errs = append(errs, fmt.Sprintf("%s: breakdown and metrics filters need a single-value options list of {label, dimensions, metrics}, and only they take one", prefix))
+			errs = append(errs, fmt.Sprintf("%s: breakdown and metrics filters need a single-value options list of {label, dimensions} or {label, metrics}, and only they take one", prefix))
 		} else if optionList {
 			labels, bad := map[string]bool{}, false
 			for _, option := range f.Options.Breakdown {
-				// A breakdown option groups by at least one dimension and may add metrics;
-				// a metrics option only picks metrics.
-				shape := len(option.Dimensions) > 0
+				// A breakdown option only picks dimensions; a metrics option only picks metrics.
+				shape := len(option.Dimensions) > 0 && len(option.Metrics) == 0
 				if f.Type == "metrics" {
 					shape = len(option.Dimensions) == 0 && len(option.Metrics) > 0
 				}
@@ -183,7 +182,7 @@ func Validate(d *Dashboard) error {
 			if bad && f.Type == "metrics" {
 				errs = append(errs, fmt.Sprintf("%s: each metrics option needs a unique label and at least one metric, and no dimensions", prefix))
 			} else if bad {
-				errs = append(errs, fmt.Sprintf("%s: each breakdown option needs a unique label and at least one dimension", prefix))
+				errs = append(errs, fmt.Sprintf("%s: each breakdown option needs a unique label and at least one dimension, and no metrics", prefix))
 			} else if label, _ := f.Default.(string); !labels[label] {
 				errs = append(errs, fmt.Sprintf("%s: default is required and must be one of the option labels", prefix))
 			}
@@ -622,7 +621,7 @@ func validateQuerySource(prefix string, w *Widget, d *Dashboard) []string {
 		if err := validateSemanticJob(job); err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", prefix, err))
 		}
-		return errs
+		return append(errs, encodingRefErrors(prefix, w, job)...)
 	}
 	if w.QueryRef == "" && w.SQL == "" && !w.HasInlineData() {
 		errs = append(errs, fmt.Sprintf("%s: one of query, sql, or data is required", prefix))
@@ -630,6 +629,23 @@ func validateQuerySource(prefix string, w *Widget, d *Dashboard) []string {
 	if w.QueryRef != "" {
 		if _, ok := d.Queries[w.QueryRef]; !ok {
 			errs = append(errs, fmt.Sprintf("%s: query %q not found in queries map", prefix, w.QueryRef))
+		}
+	}
+	return errs
+}
+
+// encodingRefErrors reports filter references on the wrong axis: x and color
+// take a breakdown's dimensions, y takes a metrics filter's metrics.
+func encodingRefErrors(prefix string, w *Widget, job *SemanticJob) []string {
+	var errs []string
+	for _, f := range w.YFields() {
+		if name, ok := job.breakdownRefName(f, false); ok {
+			errs = append(errs, fmt.Sprintf("%s: y.field: filter %q is a breakdown; reference it in x.field", prefix, name))
+		}
+	}
+	for _, f := range []string{w.XField(), w.Color.FieldString()} {
+		if name, ok := job.breakdownRefName(f, true); ok {
+			errs = append(errs, fmt.Sprintf("%s: x.field or color.field: filter %q is a metrics filter; reference it in y.field", prefix, name))
 		}
 	}
 	return errs
@@ -967,7 +983,7 @@ func validateChartWidget(prefix string, w *Widget, d *Dashboard) []string {
 			if err := validateSemanticJob(job); err != nil {
 				errs = append(errs, fmt.Sprintf("%s: %v", prefix, err))
 			}
-			return errs
+			return append(errs, encodingRefErrors(prefix, w, job)...)
 		}
 
 		errs = append(errs, fmt.Sprintf("%s: dimensional charts require a semantic model; set model on the widget or dashboard", prefix))
@@ -1145,6 +1161,22 @@ func validateSemanticJob(job *SemanticJob) error {
 	engine, err := sem.NewEngineWithModels(job.Model, job.Models)
 	if err != nil {
 		return err
+	}
+	// A breakdown fills only dimensions and sort; a metrics filter only metrics.
+	for _, m := range job.Query.Metrics {
+		if name, ok := job.breakdownRefName(m, false); ok {
+			return fmt.Errorf("metrics: filter %q is a breakdown; reference it in dimensions", name)
+		}
+	}
+	for _, d := range job.Query.Dimensions {
+		if name, ok := job.breakdownRefName(d.Name, true); ok {
+			return fmt.Errorf("dimensions: filter %q is a metrics filter; reference it in metrics", name)
+		}
+	}
+	for _, s := range job.Query.Sort {
+		if name, ok := job.breakdownRefName(s.Name, true); ok {
+			return fmt.Errorf("sort: filter %q is a metrics filter; sort by a metric instead", name)
+		}
 	}
 	// Check every option of each referenced breakdown or metrics filter.
 	for _, values := range job.optionSelections() {
@@ -1473,7 +1505,9 @@ func (w *Widget) ValidateSparklineSeries(d *Dashboard) error {
 	// returned reports whether the table query may return a column, such as a metric that already builds an array.
 	returned := func(name string) bool {
 		return len(dims) < len(job.Query.Dimensions) ||
-			slices.ContainsFunc(job.Query.Metrics, func(m string) bool { return strings.EqualFold(m, name) || strings.Contains(m, "{{") }) ||
+			slices.ContainsFunc(job.Query.Metrics, func(m string) bool {
+				return strings.EqualFold(m, name) || slices.ContainsFunc(job.optionMetrics(m), func(o string) bool { return strings.EqualFold(o, name) })
+			}) ||
 			slices.ContainsFunc(dims, func(d sem.DimensionRef) bool {
 				return strings.EqualFold(d.Name, name) || strings.HasSuffix(strings.ToLower(d.Name), "."+strings.ToLower(name))
 			})

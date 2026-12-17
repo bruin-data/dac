@@ -81,7 +81,8 @@ type FilterOptions struct {
 }
 
 // BreakdownOption is one choice of a breakdown or metrics filter: the semantic
-// dimensions a widget groups by and the metrics it shows when this label is selected.
+// dimensions a widget groups by (breakdown) or the metrics it shows (metrics)
+// when this label is selected.
 type BreakdownOption struct {
 	Label      string   `yaml:"label" json:"label"`
 	Dimensions []string `yaml:"dimensions" json:"dimensions"` // "name" or "name:granularity"

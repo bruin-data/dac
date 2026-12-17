@@ -104,21 +104,23 @@ func (d *Dashboard) breakdowns() map[string][]BreakdownOption {
 
 var breakdownRef = regexp.MustCompile(`^\{\{\s*filters\.(\w+)\s*\}\}$`)
 
-// breakdownRefName returns the breakdown or metrics filter a dimension or
-// metric name like "{{ filters.geo }}" refers to.
-func (j *SemanticJob) breakdownRefName(name string) (string, bool) {
+// breakdownRefName returns the filter a name like "{{ filters.geo }}" refers to:
+// a metrics filter when metrics is true, otherwise a breakdown filter. Any other
+// name stays literal, so the engine rejects a reference to the wrong filter type.
+func (j *SemanticJob) breakdownRefName(name string, metrics bool) (string, bool) {
 	m := breakdownRef.FindStringSubmatch(strings.TrimSpace(name))
 	if m == nil {
 		return "", false
 	}
-	_, ok := j.Breakdowns[m[1]]
-	return m[1], ok
+	// Validation keeps metrics options to metrics and breakdown options to dimensions.
+	options := j.Breakdowns[m[1]]
+	return m[1], len(options) > 0 && (len(options[0].Metrics) > 0) == metrics
 }
 
 // selectedOption returns the option selected for the filter that ref names.
 // ok is false when ref is not a reference; an empty selection returns nil.
-func (j *SemanticJob) selectedOption(ref string, values map[string]any) (option *BreakdownOption, ok bool, err error) {
-	name, ok := j.breakdownRefName(ref)
+func (j *SemanticJob) selectedOption(ref string, metrics bool, values map[string]any) (option *BreakdownOption, ok bool, err error) {
+	name, ok := j.breakdownRefName(ref, metrics)
 	if !ok {
 		return nil, false, nil
 	}
@@ -144,7 +146,7 @@ func (j *SemanticJob) expandBreakdowns(dims []sem.DimensionRef, values map[strin
 		}
 	}
 	for _, dim := range dims {
-		option, ok, err := j.selectedOption(dim.Name, values)
+		option, ok, err := j.selectedOption(dim.Name, false, values)
 		if err != nil {
 			return nil, err
 		}
@@ -177,7 +179,7 @@ func (j *SemanticJob) expandMetrics(metrics []string, values map[string]any) ([]
 		}
 	}
 	for _, metric := range metrics {
-		option, ok, err := j.selectedOption(metric, values)
+		option, ok, err := j.selectedOption(metric, true, values)
 		if err != nil {
 			return nil, err
 		}
@@ -194,22 +196,42 @@ func (j *SemanticJob) expandMetrics(metrics []string, values map[string]any) ([]
 	return out, nil
 }
 
+// optionMetrics lists every metric a metrics filter reference can select, or
+// nil when field is not one.
+func (j *SemanticJob) optionMetrics(field string) []string {
+	name, ok := j.breakdownRefName(field, true)
+	if !ok {
+		return nil
+	}
+	var metrics []string
+	for _, option := range j.Breakdowns[name] {
+		for _, m := range option.Metrics {
+			if !slices.Contains(metrics, m) {
+				metrics = append(metrics, m)
+			}
+		}
+	}
+	return metrics
+}
+
 // optionSelections returns filter values that select every option of each
 // breakdown or metrics filter the query references, one option at a time,
 // with the other referenced filters on their first option.
 func (j *SemanticJob) optionSelections() []map[string]any {
 	var names []string
-	refs := append([]string(nil), j.Query.Metrics...)
-	for _, d := range j.Query.Dimensions {
-		refs = append(refs, d.Name)
-	}
-	for _, s := range j.Query.Sort {
-		refs = append(refs, s.Name)
-	}
-	for _, ref := range refs {
-		if name, ok := j.breakdownRefName(ref); ok && len(j.Breakdowns[name]) > 0 && !slices.Contains(names, name) {
+	add := func(ref string, metrics bool) {
+		if name, ok := j.breakdownRefName(ref, metrics); ok && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
+	}
+	for _, m := range j.Query.Metrics {
+		add(m, true)
+	}
+	for _, d := range j.Query.Dimensions {
+		add(d.Name, false)
+	}
+	for _, s := range j.Query.Sort {
+		add(s.Name, false)
 	}
 	base := map[string]any{}
 	for _, name := range names {

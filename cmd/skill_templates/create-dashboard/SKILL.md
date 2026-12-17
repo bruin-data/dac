@@ -236,7 +236,7 @@ Supported filter types:
 
 A `breakdown` filter lets viewers pick what semantic widgets group by. Its `options` is a list of `{ label, dimensions }` (`created_at:month` sets a granularity) and `default` (an option label) is required. Write `"{{ filters.<name> }}"` in a widget's `dimensions`, `sort`, `x.field`, `color.field` or a table column `name`; it becomes the selected option's real dimension names. See `docs/dashboards/filters.md#breakdown`.
 
-A `metrics` filter lets viewers pick which metrics semantic widgets show. Its `options` is a list of `{ label, metrics }` and `default` is required. Write `"{{ filters.<name> }}"` in a widget's `metrics`, `y.field` or a table column `name`; it becomes the selected option's metric names. A breakdown option can also list `metrics` for metrics that depend on the grouping, such as `avg_dau` for a weekly view. Never reference dashboard filters inside a semantic model; use these filters instead. See `docs/dashboards/filters.md#metrics`.
+A `metrics` filter lets viewers pick which metrics semantic widgets show. Its `options` is a list of `{ label, metrics }` and `default` is required. Write `"{{ filters.<name> }}"` in a widget's `metrics`, `y.field` or a table column `name`; it becomes the selected option's metric names. Never reference dashboard filters inside a semantic model; use these filters instead. See `docs/dashboards/filters.md#metrics`.
 
 Date range presets include `today`, `yesterday`, `last_7_days`, `last_30_days`, `last_90_days`, `this_month`, `last_month`, `this_quarter`, `this_year`, `year_to_date`, and `all_time`.
 
