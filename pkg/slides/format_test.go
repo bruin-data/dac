@@ -95,6 +95,8 @@ func TestTableMetricsFilterColumnFormats(t *testing.T) {
 	w := &dashboard.Widget{Name: "t", Type: dashboard.WidgetTypeTable, Columns: []dashboard.TableColumn{
 		{Name: "region"},
 		{Name: "{{ filters.view }}", Number: map[string]any{"fields": map[string]dashboard.SemanticFormat{"margin": margin}}},
+		// A plain format names no metric, so it must not reach orders.
+		{Name: "{{ filters.other }}", Number: map[string]any{"type": "currency", "currency": "EUR"}},
 	}}
 	data := &server.WidgetQueryResult{Rows: [][]any{{"EU", 0.25, 7}}}
 	for _, name := range []string{"region", "margin", "orders"} {
