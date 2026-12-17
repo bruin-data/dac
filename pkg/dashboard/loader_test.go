@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -448,17 +447,21 @@ rows:
 	if _, margin := ParseDisplayFormat(y, "margin"); margin == nil || margin.Type != "percentage" {
 		t.Errorf("y should carry margin's percentage format, got %#v", y)
 	}
-	var names []string
-	for _, col := range d.Rows[0].Widgets[1].Columns {
-		names = append(names, col.Name)
-		if col.Name == "margin" && col.Align != "right" {
-			t.Errorf("an option metric column should keep the reference column's settings, got %#v", col)
-		}
+	// The reference column stays one column, which the browser expands in the
+	// selected order, and carries a format per metric it can select.
+	columns := d.Rows[0].Widgets[1].Columns
+	if len(columns) != 2 || columns[1].Name != "{{ filters.view }}" || columns[1].Align != "right" {
+		t.Fatalf("columns should stay as written, got %#v", columns)
 	}
-	// Every option metric gets a column in option order, formatted or not, so
-	// the browser keeps the selected order (revenue before the unformatted orders).
-	if want := []string{"region", "{{ filters.view }}", "revenue", "orders", "margin"}; !slices.Equal(names, want) {
-		t.Errorf("columns = %v, want %v", names, want)
+	number := columns[1].Number
+	if _, revenue := ParseDisplayFormat(number, "revenue"); revenue == nil || revenue.Currency != "TRY" {
+		t.Errorf("reference column should carry revenue's TRY format, got %#v", number)
+	}
+	if _, margin := ParseDisplayFormat(number, "margin"); margin == nil || margin.Type != "percentage" {
+		t.Errorf("reference column should carry margin's percentage format, got %#v", number)
+	}
+	if _, orders := ParseDisplayFormat(number, "orders"); orders != nil {
+		t.Errorf("orders has no model format, got %#v", orders)
 	}
 	assertNoErr(t, Validate(d))
 	// y takes a metrics filter and x a breakdown, never the other way round.

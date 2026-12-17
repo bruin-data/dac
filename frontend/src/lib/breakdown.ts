@@ -1,4 +1,5 @@
 import type { Dashboard, Widget } from "../types/dashboard";
+import { formatForField } from "./format";
 
 const REF = /^\{\{\s*filters\.(\w+)\s*\}\}$/;
 
@@ -53,7 +54,8 @@ export function resolveBreakdown(widget: Widget, dashboard: Pick<Dashboard, "fil
       if (!names) return refs.some((chosen) => chosen!.includes(column.name)) || !optionFields.has(column.name)
         || fixed.includes(column.name) ? [column] : [];
       return names.filter((name) => !widget.columns!.some((c) => c.name === name) && !added.has(name) && added.add(name))
-        .map((name) => names.length === 1 ? { ...column, name } : { ...column, name, label: undefined });
+        // A per-metric number format (`{fields}`) gives each selected metric its own format.
+        .map((name) => ({ ...column, name, number: formatForField(column.number, name), ...(names.length > 1 && { label: undefined }) }));
     })
     : undefined;
   // Only bar/line/area split a single y series by color; a right axis (y2) can't be split.

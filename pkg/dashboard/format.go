@@ -270,24 +270,18 @@ func (d *Dashboard) inheritWidgetFormats(w *Widget) {
 			}
 		}
 	}
-	// A reference column becomes the selected metrics in the browser. Follow it with a
-	// column per option metric, in option order, which the browser shows only while
-	// selected; formatted and unformatted metrics stay together, so order is kept.
-	if w.Type == WidgetTypeTable {
-		for i := 0; i < len(w.Columns); i++ {
-			ref := w.Columns[i]
-			for _, metric := range job.optionMetrics(ref.Name) {
-				if !slices.ContainsFunc(w.Columns, func(col TableColumn) bool { return col.Name == metric }) {
-					col := ref
-					col.Name, col.Label = metric, ""
-					i++
-					w.Columns = slices.Insert(w.Columns, i, col)
-				}
-			}
-		}
-	}
 	for i := range w.Columns {
 		col := &w.Columns[i]
+		// A reference column becomes the selected metrics in the browser, which picks
+		// each one's format from this per-metric map, like a multi-series axis.
+		if metrics := job.optionMetrics(col.Name); metrics != nil {
+			if emptyFormat(col.Number) {
+				col.Number = resolve(metrics)
+			} else {
+				col.Number = mergeFieldFormats(col.Number, metrics, formats)
+			}
+			continue
+		}
 		if format, ok := formats[strings.ToLower(col.Name)]; ok {
 			if emptyFormat(col.Number) {
 				col.Number = format
