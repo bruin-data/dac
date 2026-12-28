@@ -2,7 +2,7 @@
 name: create-dashboard
 description: Create DAC dashboards by writing YAML or TSX dashboard definition files. Use when the user wants to create, modify, review, or understand DAC dashboards, widgets, filters, SQL queries, semantic models, or CLI validation workflows.
 argument-hint: "[dashboard request]"
-version: 17
+version: 18
 ---
 
 # Create Dashboard
@@ -236,7 +236,7 @@ Supported filter types:
 
 A `breakdown` filter lets viewers pick what semantic widgets group by. Its `options` is a list of `{ label, dimensions }` (`created_at:month` sets a granularity) and `default` (an option label) is required. Write `"{{ filters.<name> }}"` in a widget's `dimensions`, `sort`, `x.field`, `color.field` or a table column `name`; it becomes the selected option's real dimension names. See `docs/dashboards/filters.md#breakdown`.
 
-A `metric_picker` filter lets viewers pick which metrics semantic widgets show. Its `options` is a list of `{ label, metrics }` and `default` is required. Write `"{{ filters.<name> }}"` in a widget's `metrics`, `y.field` or a table column `name`; it becomes the selected option's metric names. Never reference dashboard filters inside a semantic model; use these filters instead. See `docs/dashboards/filters.md#metric-picker`.
+A `metric_picker` filter lets viewers pick which metrics semantic widgets show. Its `options` is a list of `{ label, metrics }` and `default` is required. Write `"{{ filters.<name> }}"` in a widget's `metrics`, `y.field` or a table column `name`; it becomes the selected option's metric names. See `docs/dashboards/filters.md#metric-picker`.
 
 Date range presets include `today`, `yesterday`, `last_7_days`, `last_30_days`, `last_90_days`, `this_month`, `last_month`, `this_quarter`, `this_year`, `year_to_date`, and `all_time`.
 
@@ -473,6 +473,8 @@ metrics:
   - name: online_revenue_rounded
     expression: "round({online_revenue}, 2)"   # not round(sum(amount), 2) with a filter
 ```
+
+Keep dashboard filters out of semantic models. A model holds definitions every dashboard and question can reuse; the slice one dashboard shows (a date range, a country, one app) goes in the widget's `filters` or `segments` (the named query's when the widget uses `query:`, since its own are not merged), and switching what a widget groups by or shows goes in a `breakdown` or `metric_picker` filter. Never write `{{ filters.* }}` or `{% if filters.* %}` anywhere in a model: source, dimensions, metrics or segments. A metric `filter` or segment is only for a condition that is part of what the number means everywhere, like `channel = 'online'` for online revenue. When asked for one slice of a number ("Turkey revenue over the last 30 days"), use the general metric (`revenue`) and put the slice on the widget; never bake a relative date window (`CURRENT_DATE`, `INTERVAL`) into a model.
 
 ### Joins
 
