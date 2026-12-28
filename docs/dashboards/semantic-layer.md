@@ -398,7 +398,7 @@ Other filters still combine with `AND`, so an additional `is_not_null` filter ca
 :::
 
 ::: v-pre
-Structured semantic filters target dimensions. Metric-level conditions that are part of what a number means everywhere, such as online revenue, belong in metric `filter` predicates or reusable `segments`. A slice one dashboard shows, such as a date range or a country, belongs in the widget's `filters`, not in the model; don't reference dashboard filters (`{{ filters.* }}`) inside a semantic model.
+Structured semantic filters target dimensions. Metric-level conditions that are part of what a number means everywhere, such as online revenue, belong in metric `filter` predicates or reusable `segments`. A slice one dashboard shows, such as a date range or a country, belongs in the widget's `filters` (or the named query's, when the widget uses `query:`), not in the model; don't reference dashboard filters (`{{ filters.* }}`) inside a semantic model.
 :::
 
 Supported operators:
